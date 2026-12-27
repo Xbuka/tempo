@@ -1,0 +1,17 @@
+# tempo
+
+Data-ML pipeline: ETL, medallion, verifiers.
+
+Book 3 of *A Arma Escarlate* by Renata Ventura. "O tempo é impiedoso"
+(time is relentless). "Palavras têm poder" (words have power). Data
+flows through time and can lift or destroy.
+
+## Apps
+
+- **mefisto** — ETL / medallion. Guards transformations.
+- **saci** — verifiers. Checks in the pipeline.
+- **palavras** — data / ETL core. Turns raw words into trustworthy gold.
+
+## Status
+
+Work in progress. Vision and naming documented in the agent-harness repo.
