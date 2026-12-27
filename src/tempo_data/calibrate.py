@@ -36,7 +36,7 @@ JUDGE_REL = Path(".storage") / "judge"
 SCHEMA = "harness2_config.schema.json"
 LANDING_MODES = ("report_only", "staging_branch", "draft_pr")
 AUTO_APPROVE_ENV = ("HKIT_AUTO_APPROVE", "HIKIT_AUTO_APPROVE")
-JUDGE_ARGV = ("uv", "run", "--project", "data-ml", "hkit-judge", "pr", "--repo")
+JUDGE_ARGV = ("uv", "run", "tempo-judge", "pr", "--repo")
 SUBCOMMANDS = ("daily-mine", "weekly-calibrate")
 GIT_TIMEOUT = 60
 
@@ -519,7 +519,7 @@ def weekly_calibrate(
         evidence["receipt_hash"] = receipt_hash
     if surface_tree:
         evidence["surface_tree"] = surface_tree
-    if any(arg == "hkit-judge" for arg in argv):
+    if any(arg == "tempo-judge" for arg in argv):
         evidence["judge"] = {"argv": argv}
         with contextlib.suppress(OSError, subprocess.SubprocessError):
             judge_runner(argv, cwd=root)

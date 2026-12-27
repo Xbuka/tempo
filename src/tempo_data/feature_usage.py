@@ -383,7 +383,7 @@ def main(argv: list[str] | None = None) -> int:
     data = collect_usage(repo, events=args.events, catalog=args.catalog, before=args.before)
 
     argv = sys.argv[1:] if argv is None else argv
-    cmd = ("hkit-feature-usage " + " ".join(argv)).strip()
+    cmd = ("tempo-feature-usage " + " ".join(argv)).strip()
     md = render_md(data, cmd, args.before)
 
     (out_dir / "usage.json").write_text(

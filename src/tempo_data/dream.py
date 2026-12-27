@@ -1,4 +1,4 @@
-"""Unified ``hkit-dream`` CLI: dream-loop, orchestrate, bootstrap, mine and eval.
+"""Unified ``tempo-dream`` CLI: dream-loop, orchestrate, bootstrap, mine and eval.
 
 The repository is resolved exclusively from ``--repo`` / ``HKIT_REPO`` / cwd;
 there is no path derived from this file's location. Pool models come from the
@@ -453,7 +453,7 @@ def run_orchestrate(bot_path: Path, repo: Path) -> int:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="hkit-dream")
+    parser = argparse.ArgumentParser(prog="tempo-dream")
     parser.add_argument("--contract-version", action="store_true")
     parser.add_argument("--compact", action="store_true")
     sub = parser.add_subparsers(dest="cmd")

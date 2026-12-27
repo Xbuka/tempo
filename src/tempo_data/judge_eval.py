@@ -332,7 +332,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         report = run_eval(args.rubric, args.gold, predictor_cmd=args.predictor_cmd)
     except EvalError as exc:
-        print(f"hkit-judge-eval: {exc}", file=sys.stderr)
+        print(f"tempo-judge-eval: {exc}", file=sys.stderr)
         return EXIT_INPUT
     target = args.out or Path(".storage/judge") / f"eval_{report['rubric_id']}.json"
     target.parent.mkdir(parents=True, exist_ok=True)

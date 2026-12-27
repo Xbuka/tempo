@@ -559,7 +559,7 @@ def main(
             route_runner=route_runner,
         )
     except ConfigError as exc:
-        print(f"hkit-judge: {exc}", file=sys.stderr)
+        print(f"tempo-judge: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(scorecard, indent=2))
     return 0

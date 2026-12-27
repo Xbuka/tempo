@@ -1,5 +1,5 @@
 # SPEC-H62:AC-2
-"""Black-box tests for hkit-redact CLI (SPEC-H62 T02)."""
+"""Black-box tests for tempo-redact CLI (SPEC-H62 T02)."""
 
 from __future__ import annotations
 

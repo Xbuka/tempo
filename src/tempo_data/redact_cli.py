@@ -11,7 +11,7 @@ from tempo_data.medallion import redact_text
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="hkit-redact", description="Redact secrets from text")
+    parser = argparse.ArgumentParser(prog="tempo-redact", description="Redact secrets from text")
     parser.add_argument(
         "--jsonl",
         action="store_true",

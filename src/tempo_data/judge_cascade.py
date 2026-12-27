@@ -33,7 +33,7 @@ DEFAULT_RISK_PATHS: tuple[str, ...] = (
     "schemas/**",
     "harness.yaml",
     "mise.toml",
-    "data-ml/**",
+    "src/**",
     "adapters/**",
     ".hkit/**",
     "skills/**",

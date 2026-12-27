@@ -70,7 +70,7 @@ def test_main_disabled_and_missing_config(tmp_path: Path, monkeypatch, capsys) -
 def test_main_invalid_config_exit_two(tmp_path: Path, capsys) -> None:
     _write(tmp_path / ".hkit" / "harness2.yaml", "version: 2\n")
     assert rc.main(["--repo", str(tmp_path)]) == 2
-    assert "hkit-harness2:" in capsys.readouterr().err
+    assert "tempo-harness2:" in capsys.readouterr().err
 
 
 def test_select_pain_cases_integer_ranking(tmp_path: Path) -> None:

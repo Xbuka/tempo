@@ -1,7 +1,7 @@
 [project]
 name = "tempo-data"
 version = "0.1.0"
-description = "Minimal Medallion ETL, PII redaction, citation validation, and anti-gaming scorecards for agent-harness."
+description = "Minimal Medallion ETL, PII redaction, citation validation, and anti-gaming scorecards for the tempo repo."
 requires-python = ">=3.11"
 dependencies = [
     "duckdb>=1.1.0",
@@ -11,20 +11,20 @@ dependencies = [
 ]
 
 [project.scripts]
-hkit-dream = "tempo_data.dream:main"
-hkit-feature-usage = "tempo_data.feature_usage:main"
-hkit-harness2 = "tempo_data.recursion:main"
-hkit-judge = "tempo_data.judge:main"
-hkit-judge-eval = "tempo_data.judge_eval:main"
-hkit-mcp = "tempo_data.skills_mcp:main_mcp"
-hkit-medallion = "tempo_data.medallion:main"
-hkit-redact = "tempo_data.redact_cli:main"
-hkit-skills = "tempo_data.skills_mcp:main_cli"
-hkit-verify-etl = "tempo_data.verify_etl:main"
-hkit-verify-ui = "tempo_data.verify_ui:main"
-hkit-verify-cli = "tempo_data.verify_cli:main"
-hkit-verify-api = "tempo_data.verify_api:main"
-hkit-pricing = "tempo_data.fetch_pricing:main"
+tempo-dream = "tempo_data.dream:main"
+tempo-feature-usage = "tempo_data.feature_usage:main"
+tempo-harness2 = "tempo_data.recursion:main"
+tempo-judge = "tempo_data.judge:main"
+tempo-judge-eval = "tempo_data.judge_eval:main"
+tempo-mcp = "tempo_data.skills_mcp:main_mcp"
+tempo-medallion = "tempo_data.medallion:main"
+tempo-redact = "tempo_data.redact_cli:main"
+tempo-skills = "tempo_data.skills_mcp:main_cli"
+tempo-verify-etl = "tempo_data.verify_etl:main"
+tempo-verify-ui = "tempo_data.verify_ui:main"
+tempo-verify-cli = "tempo_data.verify_cli:main"
+tempo-verify-api = "tempo_data.verify_api:main"
+tempo-pricing = "tempo_data.fetch_pricing:main"
 
 [dependency-groups]
 dev = [

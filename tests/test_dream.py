@@ -1,4 +1,4 @@
-"""Behavioral ports of the 12 Rust tests for the unified hkit-dream CLI."""
+"""Behavioral ports of the 12 Rust tests for the unified tempo-dream CLI."""
 
 from __future__ import annotations
 

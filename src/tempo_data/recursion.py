@@ -1,6 +1,6 @@
 """SPEC-H03 Part 2 — offline, opt-in recursive optimizer: Propose -> Probe -> Compose.
 
-``hkit-harness2`` mines high-pain Gold cases, proposes bounded INV/DOM candidates,
+``tempo-harness2`` mines high-pain Gold cases, proposes bounded INV/DOM candidates,
 probes them in disposable worktrees, composes an evidence-backed winner, and keeps
 it only on a strict, Judge-free improvement. All accounting goes through Ledger.
 """
@@ -99,7 +99,7 @@ class Ledger:
 
 
 def _parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="hkit-harness2")
+    parser = argparse.ArgumentParser(prog="tempo-harness2")
     parser.add_argument("--repo", required=True)
     parser.add_argument("--gold")
     parser.add_argument("--dry-run", action="store_true")
@@ -121,7 +121,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         config = worktree_probe.validate_harness2_config(args.repo)
     except ConfigError as exc:
-        print(f"hkit-harness2: {exc}", file=sys.stderr)
+        print(f"tempo-harness2: {exc}", file=sys.stderr)
         return 2
     if config is None or not config.enabled:
         _emit({"status": "disabled", "spent_usd": 0.0, "active_tokens": 0})

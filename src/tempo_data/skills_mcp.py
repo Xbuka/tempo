@@ -1,4 +1,4 @@
-"""Stateless 2026-07-28 2-tool progressive skills MCP + ``hkit-skills`` CLI (SPEC-H36).
+"""Stateless 2026-07-28 2-tool progressive skills MCP + ``tempo-skills`` CLI (SPEC-H36).
 
 Stdlib-only: ``tempo_data.*`` imports are deferred until a repo actually has skills.
 Each request carries its own ``repo``: no sessions, no host config, no LLMs.
@@ -204,7 +204,7 @@ def dispatch(request: Any) -> dict | None:
             result={
                 "protocolVersion": PROTOCOL,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "hkit-skills", "version": "0.1.0"},
+                "serverInfo": {"name": "tempo-skills", "version": "0.1.0"},
             },
         )
     if method in ("notifications/initialized", "notifications/cancelled"):

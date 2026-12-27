@@ -592,8 +592,8 @@ def build_laya_calibration(output_dir: Path = DEFAULT_OUTPUT_DIR) -> dict[str, A
 
 # --- Command-line dispatch --------------------------------------------------
 def _build_parser() -> argparse.ArgumentParser:
-    """Build the ``hkit-medallion`` CLI argument parser."""
-    parser = argparse.ArgumentParser(prog="hkit-medallion")
+    """Build the ``tempo-medallion`` CLI argument parser."""
+    parser = argparse.ArgumentParser(prog="tempo-medallion")
     sub = parser.add_subparsers(dest="cmd", required=True)
     run = sub.add_parser("run")
     run.add_argument("--all-projects", action="store_true")
