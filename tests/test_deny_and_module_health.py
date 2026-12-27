@@ -12,8 +12,8 @@ import sqlite3
 import tempfile
 from pathlib import Path
 
-from hkit_data.connectors import _ingest_opencode_db
-from hkit_data.medallion import QuarantineRecord, SilverRecord, deny_signal
+from tempo_data.connectors import _ingest_opencode_db
+from tempo_data.medallion import QuarantineRecord, SilverRecord, deny_signal
 
 
 def _session_db(path: Path, *, directory: str, text: str) -> None:

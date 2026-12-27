@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from hkit_data.verify_cli import main, verify_cli
-from hkit_data.verify_common import validate_payload, write_report
+from tempo_data.verify_cli import main, verify_cli
+from tempo_data.verify_common import validate_payload, write_report
 
 REPO = Path(__file__).resolve().parents[1]
 DEMO = REPO / "tests" / "fixtures" / "tui" / "demo.py"

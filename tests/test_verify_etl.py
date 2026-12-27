@@ -9,8 +9,8 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from hkit_data.verify_common import validate_payload, write_report
-from hkit_data.verify_etl import main, verify_etl
+from tempo_data.verify_common import validate_payload, write_report
+from tempo_data.verify_etl import main, verify_etl
 
 COLUMNS = "id INTEGER, name VARCHAR, amount DOUBLE"
 ROWS = [(1, "alpha", 1.0), (2, "beta", 2.0), (3, "gamma", 3.0)]

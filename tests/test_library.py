@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from hkit_data import library
+from tempo_data import library
 
 _SECRET = "sk" + "-abc123secret456"
 

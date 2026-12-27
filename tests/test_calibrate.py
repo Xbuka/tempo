@@ -13,9 +13,9 @@ import pytest
 import yaml
 from jsonschema import Draft202012Validator
 
-from hkit_data import calibrate, recursion
-from hkit_data.calibrate import ConfigError
-from hkit_data.verify_common import load_schema
+from tempo_data import calibrate, recursion
+from tempo_data.calibrate import ConfigError
+from tempo_data.verify_common import load_schema
 
 R = subprocess.run
 BASE = {

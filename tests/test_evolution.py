@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from hkit_data import evolution
+from tempo_data import evolution
 
 
 def _write(repo: Path, rel: str, payload: object) -> None:

@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from hkit_data import recursion as rc
-from hkit_data.evidence import Pool
-from hkit_data.worktree_probe import Config, ProbeResult
+from tempo_data import recursion as rc
+from tempo_data.evidence import Pool
+from tempo_data.worktree_probe import Config, ProbeResult
 
 K = 1
 HARNESS = "version: 1\nrouting_overrides:\n  prefer_providers:\n    - local\n"

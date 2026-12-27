@@ -7,8 +7,8 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-from hkit_data.verify_api import verify_api
-from hkit_data.verify_common import validate_payload, write_report
+from tempo_data.verify_api import verify_api
+from tempo_data.verify_common import validate_payload, write_report
 
 CANARY = "Bearer tok_canary_abcdefgh123"
 

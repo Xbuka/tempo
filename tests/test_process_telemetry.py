@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from hkit_data.process_telemetry import (
+from tempo_data.process_telemetry import (
     collect_process_telemetry,
     main,
     write_process_telemetry,

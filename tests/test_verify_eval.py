@@ -1,4 +1,4 @@
-"""Tests for the canonical mine/eval implementation in hkit_data.dream."""
+"""Tests for the canonical mine/eval implementation in tempo_data.dream."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from hkit_data.dream import (
+from tempo_data.dream import (
     append_expected_cases,
     expected_markers,
     mine_eval_cases,

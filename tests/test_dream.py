@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from hkit_data.dream import main, run_orchestrate
-from hkit_data.dream_loop import (
+from tempo_data.dream import main, run_orchestrate
+from tempo_data.dream_loop import (
     DEFAULT_MODEL,
     call_llm,
     emit_iteration,

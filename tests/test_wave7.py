@@ -10,8 +10,8 @@ from pathlib import Path
 
 import duckdb
 
-from hkit_data.bronze_jail import _sandboxed
-from hkit_data.medallion import BronzeConfig, compute_table_checksum, run_medallion
+from tempo_data.bronze_jail import _sandboxed
+from tempo_data.medallion import BronzeConfig, compute_table_checksum, run_medallion
 
 _SECRET = "sk-live-secret9876543210"
 _BEARER = "Bearer tok_canary_abcdefgh123"
@@ -134,7 +134,7 @@ def test_cli_run_project_name_isolates(tmp_path: Path) -> None:
         [
             sys.executable,
             "-m",
-            "hkit_data.medallion",
+            "tempo_data.medallion",
             "run",
             "--project-name",
             "agent-harness",

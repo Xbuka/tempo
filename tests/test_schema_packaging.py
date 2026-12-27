@@ -1,4 +1,4 @@
-"""SPEC-H24 AC-6: schemas ship in the hkit-data wheel and resolve outside a checkout."""
+"""SPEC-H24 AC-6: schemas ship in the tempo-data wheel and resolve outside a checkout."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from hkit_data import medallion, verify_common
+from tempo_data import medallion, verify_common
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _DATA_ML_ROOT = _REPO_ROOT
@@ -31,11 +31,11 @@ def test_wheel_contains_every_schema(tmp_path: Path) -> None:
     with zipfile.ZipFile(wheels[0]) as wheel:
         names = set(wheel.namelist())
     expected = {
-        f"hkit_data/_schemas/{path.name}"
+        f"tempo_data/_schemas/{path.name}"
         for path in (_REPO_ROOT / "schemas").iterdir()
         if path.is_file()
     }
-    assert "hkit_data/_schemas/gold_projections.schema.json" in names
+    assert "tempo_data/_schemas/gold_projections.schema.json" in names
     assert expected <= names, expected - names
 
 
@@ -47,6 +47,6 @@ def test_schema_dir_prefers_checkout_without_override(monkeypatch: pytest.Monkey
 
 # SPEC-H24:AC-6
 def test_default_schema_dir_falls_back_to_packaged_copy(tmp_path: Path) -> None:
-    module = tmp_path / "a" / "b" / "c" / "hkit_data" / "medallion.py"
+    module = tmp_path / "a" / "b" / "c" / "tempo_data" / "medallion.py"
     module.parent.mkdir(parents=True)
     assert medallion.default_schema_dir(module) == module.parent / "_schemas"

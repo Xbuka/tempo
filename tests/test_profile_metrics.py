@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from hkit_data.profile_metrics import (
+from tempo_data.profile_metrics import (
     Observation,
     aggregate,
     normalize_profile,

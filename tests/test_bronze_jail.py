@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from hkit_data import evidence
-from hkit_data.bronze_jail import _sandboxed, enter_jail, jail_profile, jail_roots
-from hkit_data.medallion import BronzeConfig, run_medallion
+from tempo_data import evidence
+from tempo_data.bronze_jail import _sandboxed, enter_jail, jail_profile, jail_roots
+from tempo_data.medallion import BronzeConfig, run_medallion
 
 _DARWIN = pytest.mark.skipif(sys.platform != "darwin", reason="sandbox-exec is macOS-only")
 _NESTED = pytest.mark.skipif(
@@ -279,7 +279,7 @@ def test_ac2_cli_reexecs_under_sandbox_exec(tmp_path: Path) -> None:
             [
                 sys.executable,
                 "-m",
-                "hkit_data.medallion",
+                "tempo_data.medallion",
                 "run",
                 "--project-name",
                 "t",

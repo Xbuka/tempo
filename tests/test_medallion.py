@@ -14,8 +14,8 @@ import jsonschema
 import pytest
 from jsonschema import Draft202012Validator
 
-from hkit_data.connectors import _clip_redacted, _ingest_opencode_db
-from hkit_data.medallion import (
+from tempo_data.connectors import _clip_redacted, _ingest_opencode_db
+from tempo_data.medallion import (
     DEFAULT_SCHEMAS_DIR,
     BronzeConfig,
     _contains_unredacted_secret,
@@ -24,7 +24,7 @@ from hkit_data.medallion import (
     run_medallion,
     validate_mining_candidate,
 )
-from hkit_data.verify_common import validate_payload
+from tempo_data.verify_common import validate_payload
 
 _BASE_CANARIES = (
     "sk-live-secret9876543210",
@@ -313,9 +313,9 @@ def test_laya_weights_and_medallion_line_budget(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[1]
     # Both deep modules and the test module must stay within the post-format budget.
     for rel in (
-        "src/hkit_data/connectors.py",
-        "src/hkit_data/medallion.py",
-        "src/hkit_data/reporting.py",
+        "src/tempo_data/connectors.py",
+        "src/tempo_data/medallion.py",
+        "src/tempo_data/reporting.py",
         "tests/test_medallion.py",
     ):
         source = (repo_root / rel).read_text("utf-8")
@@ -690,7 +690,7 @@ def test_hkit_history_jsonl_conservation_redaction_idempotency(tmp_path: Path) -
 
 @pytest.mark.parametrize("name", _GOLD_PROJECTIONS)
 def test_gold_json_projection_contract(tmp_path: Path, name: str, monkeypatch) -> None:
-    monkeypatch.setattr("hkit_data.medallion._GOLD_JSON_LIMIT", 1)
+    monkeypatch.setattr("tempo_data.medallion._GOLD_JSON_LIMIT", 1)
     cfg = _setup_canary_bronze(tmp_path)
     run_medallion(cfg)
     payload = json.loads((cfg.output_dir / "gold" / name).read_text("utf-8"))

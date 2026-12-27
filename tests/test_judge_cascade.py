@@ -14,9 +14,9 @@ from typing import Any
 import pytest
 import yaml
 
-from hkit_data import judge
-from hkit_data import judge_cascade as jc
-from hkit_data.judge import ConfigError
+from tempo_data import judge
+from tempo_data import judge_cascade as jc
+from tempo_data.judge import ConfigError
 
 OK_RECEIPT = {
     "decision": "allow",

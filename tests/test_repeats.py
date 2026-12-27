@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from hkit_data.repeats import analyze_repeats
+from tempo_data.repeats import analyze_repeats
 
 
 def _read(path, offset=None, limit=None):

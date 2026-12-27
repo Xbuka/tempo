@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from hkit_data import evidence
+from tempo_data import evidence
 
 _K = "sk" + "-"
 _SECRET_A = _K + "abc123secret"

@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from hkit_data import judge_eval
-from hkit_data.judge_eval import EvalError
+from tempo_data import judge_eval
+from tempo_data.judge_eval import EvalError
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _RUBRIC_DIR = _REPO_ROOT / "evals" / "judge" / "artifact_discipline"

@@ -8,7 +8,7 @@ import jsonschema
 import pytest
 import yaml
 
-from hkit_data.verify_common import validate_payload
+from tempo_data.verify_common import validate_payload
 
 FIXTURE = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "autoresearch"
 SCHEMA = "autoresearch_program.schema.json"

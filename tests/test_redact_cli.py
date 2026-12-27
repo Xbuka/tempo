@@ -9,11 +9,11 @@ import sys
 
 import pytest
 
-from hkit_data.medallion import redact_text
+from tempo_data.medallion import redact_text
 
 
 def _run_redact(input_text: str, args: list[str] | None = None) -> subprocess.CompletedProcess:
-    cmd = [sys.executable, "-m", "hkit_data.redact_cli"]
+    cmd = [sys.executable, "-m", "tempo_data.redact_cli"]
     if args:
         cmd.extend(args)
     return subprocess.run(cmd, input=input_text, capture_output=True, text=True, encoding="utf-8")

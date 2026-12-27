@@ -11,8 +11,8 @@ import pytest
 import yaml
 from jsonschema import Draft202012Validator
 
-from hkit_data import worktree_probe as wp
-from hkit_data.worktree_probe import ConfigError
+from tempo_data import worktree_probe as wp
+from tempo_data.worktree_probe import ConfigError
 
 VALID_CONFIG = {
     "version": 1,
@@ -370,7 +370,7 @@ def _fake_bin_with_receipt(tmp_path: Path, receipt: str) -> Path:
 def test_probe_receipt_captured_and_persisted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from hkit_data import library
+    from tempo_data import library
 
     repo = _make_repo(tmp_path)
     receipt = json.dumps(

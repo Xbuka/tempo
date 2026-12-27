@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from hkit_data import skills_mcp as m
+from tempo_data import skills_mcp as m
 
 SKILL = (
     "---\nname: my-skill\ndescription: A project skill.\n---\n# My Skill\nDo the project task.\n"
@@ -37,7 +37,7 @@ def _skill(root: Path, slug: str, text: str = SKILL) -> Path:
 
 def _request(req: dict) -> dict:
     """One stateless stdio JSON-RPC exchange in a fresh process."""
-    code = "from hkit_data.skills_mcp import main_mcp; main_mcp()"
+    code = "from tempo_data.skills_mcp import main_mcp; main_mcp()"
     proc = subprocess.run(
         [sys.executable, "-c", code],
         input=m._dumps(req) + "\n",
@@ -61,7 +61,7 @@ def _call(name: str, repo: Path, **arguments: object) -> dict:
 
 
 def _cli(*args: str) -> dict:
-    code = "from hkit_data.skills_mcp import main_cli; main_cli()"
+    code = "from tempo_data.skills_mcp import main_cli; main_cli()"
     proc = subprocess.run(
         [sys.executable, "-c", code, *args], capture_output=True, text=True, check=True, timeout=15
     )

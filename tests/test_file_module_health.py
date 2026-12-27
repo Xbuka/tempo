@@ -9,8 +9,8 @@ from pathlib import Path
 import duckdb
 import jsonschema
 
-from hkit_data.medallion import BronzeConfig, run_medallion
-from hkit_data.reporting import build_module_health
+from tempo_data.medallion import BronzeConfig, run_medallion
+from tempo_data.reporting import build_module_health
 
 _SCHEMA = Path(__file__).resolve().parents[1] / "schemas/gold_projections.schema.json"
 _SILVER_COLUMNS = (

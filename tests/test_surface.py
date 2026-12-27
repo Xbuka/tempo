@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from hkit_data import surface
+from tempo_data import surface
 
 TPL = "templates/worker_brief.md"
 SKILL = "skills/orchestrate/SKILL.md"

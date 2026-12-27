@@ -13,16 +13,16 @@ from typing import Any
 
 import pytest
 
-from hkit_data import vision_judge
-from hkit_data.verify_common import validate_payload, write_report
-from hkit_data.verify_ui import (
+from tempo_data import vision_judge
+from tempo_data.verify_common import validate_payload, write_report
+from tempo_data.verify_ui import (
     analyze_structure,
     extract_playwright_trace,
     pixel_diff,
     verify_ui,
     write_png,
 )
-from hkit_data.vision_judge import _live_prompt, build_visual_judge_request
+from tempo_data.vision_judge import _live_prompt, build_visual_judge_request
 
 
 def _canvas(width: int, height: int, rect: tuple[int, int, int, int] | None = None) -> list:
@@ -418,7 +418,7 @@ class TestJudgeDesignData:
             seen["request"] = request
             return vision_judge._skipped(request, "offline:model", "test")
 
-        monkeypatch.setattr("hkit_data.verify_ui.run_visual_judge", fake_judge)
+        monkeypatch.setattr("tempo_data.verify_ui.run_visual_judge", fake_judge)
         verify_ui(repo=tmp_path, spec=spec, judge=True, offline=True)
 
         assert seen["request"]["design"] == expected
@@ -430,7 +430,7 @@ class TestJudgeDesignData:
 
         spec = tmp_path / "SPEC.md"
         spec.write_text("# SPEC\n\n## 1. Problem\n\n- **identity**: ignored\n", encoding="utf-8")
-        from hkit_data.verify_ui import _extract_design
+        from tempo_data.verify_ui import _extract_design
 
         assert _extract_design(spec) == {}
 
@@ -491,7 +491,7 @@ class TestLiveJudge:
     def _live_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("HKIT_JUDGE_LIVE", "1")
         monkeypatch.delenv("HKIT_DETERMINISTIC", raising=False)
-        monkeypatch.setattr("hkit_data.vision_judge.shutil.which", lambda _: "/bin/opencode")
+        monkeypatch.setattr("tempo_data.vision_judge.shutil.which", lambda _: "/bin/opencode")
         monkeypatch.setattr(vision_judge, "_resolve_vision_model", lambda _repo: "offline:model")
 
     def test_live_valid_json_validates_and_passes(self, monkeypatch: pytest.MonkeyPatch) -> None:
