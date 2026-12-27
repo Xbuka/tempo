@@ -1,5 +1,7 @@
 # tempo
 
+![tempo logo](logo.jpg)
+
 > "Palavras têm poder. Elas podem reerguer uma pessoa ou atingi-la com a força de mil feitiços."
 > — *O Dono do Tempo*
 
