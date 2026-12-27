@@ -1,5 +1,8 @@
 # tempo
 
+> "Palavras têm poder. Elas podem reerguer uma pessoa ou atingi-la com a força de mil feitiços."
+> — *O Dono do Tempo*
+
 Data-ML pipeline: ETL, medallion, verifiers.
 
 Book 3 of *A Arma Escarlate* by Renata Ventura. "O tempo é impiedoso"
