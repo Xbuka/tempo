@@ -1,0 +1,31 @@
+# tempo — data pipeline and verifiers (Python)
+# mise task runner.
+
+[tools]
+python = "3.13"
+uv = "latest"
+
+[tasks.install]
+description = "Install Python dependencies"
+run = "uv sync"
+
+[tasks.format]
+description = "Check Python formatting"
+run = "uv run ruff format --check ."
+
+[tasks.lint]
+description = "Lint Python code"
+run = "uv run ruff check ."
+
+[tasks.test]
+description = "Run Python tests"
+run = "uv run pytest -q"
+
+[tasks.check]
+description = "Full check (format, lint, test)"
+run = [
+  "uv sync",
+  "uv run ruff format --check .",
+  "uv run ruff check .",
+  "uv run pytest -q",
+]
