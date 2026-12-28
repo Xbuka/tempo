@@ -1,0 +1,48 @@
+schema_version: spec/1
+id: TEM-S-002
+repo: tempo
+app: data
+milestone: TEM-M-ALPHA
+title: Dogfood Hygiene, Untrack Bytecode & Release Workflow
+why: Remove pre-existing tracked __pycache__ bytecode files and local home path test fixtures uncovered during alpha dogfood, and add gitleaks config plus tag-triggered wheel release workflow.
+delivery: draft
+risk_class: low
+owner_only: false
+depends_on:
+  - TEM-S-001
+in_scope:
+  - Untrack all pre-existing tracked __pycache__/*.pyc files via git rm --cached
+  - Sanitize hardcoded local home path in tests/test_wave7.py
+  - Add .gitleaks.toml covering secrets and homelab rules with .venv and __pycache__ allowlists
+  - Add .github/workflows/release.yml building wheel via uv build, SHA256SUMS, and GitHub Release on v* tags
+out_of_scope:
+  - Refactoring DEFAULT_PROTECTED_PATHS in src/tempo_data/evidence.py and its 3 matching Bronze-guard tests (test_evidence.py, test_skills_mcp.py, test_surface.py) — deferred to beta env/config migration so Bronze RO protection is never silently weakened
+  - New ML training or Judge evaluation logic (scheduled for v0.1)
+  - Publishing tags or releases before merge to main
+anchors:
+  - path: .github/workflows/release.yml
+    symbol: release
+    kind: file_new
+  - path: .gitleaks.toml
+    symbol: gitleaks_config
+    kind: file_new
+verify_layers:
+  - unit
+  - security
+  - ci
+acs:
+  - id: AC-1
+    layer: security
+    statement: Zero __pycache__ bytecode files remain tracked in git and tests/test_wave7.py uses synthetic home paths without weakening Bronze-guard tests
+    oracle: git ls-files reports zero __pycache__ files and pytest passes 100%
+    recipe: uv run pytest -q
+    threshold: "0 tracked pyc, 100% pass"
+  - id: AC-2
+    layer: ci
+    statement: release.yml passes actionlint and gitleaks reports zero leaks
+    oracle: actionlint and gitleaks both exit 0
+    recipe: actionlint .github/workflows/release.yml && gitleaks detect --no-git --source . --no-banner
+    threshold: "0 errors, 0 leaks"
+tasks:
+  - TEM-T-002-01
+updated: "2026-12-28"

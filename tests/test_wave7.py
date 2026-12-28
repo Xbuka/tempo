@@ -280,7 +280,7 @@ def test_bot_steward_slug_detection_zero_leak_and_gold_read(tmp_path: Path) -> N
     """Synthetic bot-steward Pi session: agent=botslug, no secret leak, Gold read-back."""
     pi_dir = tmp_path / "pi"
     pi_dir.mkdir()
-    bot_cwd = "/Users/shibuka/.orca/bots/bot-steward"
+    bot_cwd = "/Users/testuser/.orca/bots/bot-steward"
     rows = [
         {
             "type": "session",

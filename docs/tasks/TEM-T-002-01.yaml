@@ -1,0 +1,32 @@
+schema_version: task/1
+id: TEM-T-002-01
+spec: TEM-S-002
+milestone: TEM-M-ALPHA
+repo: tempo
+title: Untrack pycache, sanitize wave7 test path, add gitleaks & release.yml
+objective: Remove tracked __pycache__ files from the git index, replace the local home path literal in tests/test_wave7.py, preserve Bronze-guard test parity with evidence.py until beta, add .gitleaks.toml, and create .github/workflows/release.yml.
+executor_hint: local
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: .github/workflows/release.yml
+    symbol: release
+    kind: file_new
+  - path: .gitleaks.toml
+    symbol: gitleaks_config
+    kind: file_new
+touch:
+  - tests/test_wave7.py
+  - .gitleaks.toml
+  - .github/workflows/release.yml
+tests_frozen: []
+verify_commands:
+  - uv run ruff format --check .
+  - uv run ruff check .
+  - uv run pytest -q
+  - actionlint .github/workflows/release.yml
+  - gitleaks detect --no-git --source . --no-banner
+done_when: Zero tracked __pycache__ files, ruff and pytest pass 100%, actionlint reports 0 errors, and gitleaks reports 0 leaks.
+max_diff_lines: 200
+updated: "2026-12-28"
