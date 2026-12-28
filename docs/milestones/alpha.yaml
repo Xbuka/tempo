@@ -37,7 +37,7 @@ nfr_tradeoffs:
 specs:
   - TEM-S-001
   - TEM-S-002
-status: active
+status: done
 related:
   - docs/intent.md
   - docs/vision/VISION.md
