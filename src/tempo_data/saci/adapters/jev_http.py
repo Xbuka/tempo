@@ -30,6 +30,7 @@ class JevHttpAdapter:
     provider: str = "jev"
     DEFAULT_ENDPOINT: str = "https://opencode.ai/inference/systemone/v1/systemone"
     DEFAULT_MODEL: str = "jev-1.13-free"
+    DEFAULT_PASS_THRESHOLD: float = 0.6
 
     def __init__(
         self,
@@ -38,7 +39,7 @@ class JevHttpAdapter:
         endpoint: str | None = None,
         api_key: str | None = None,
         timeout_s: float = 15.0,
-        pass_threshold: float = 0.5,
+        pass_threshold: float = DEFAULT_PASS_THRESHOLD,
     ) -> None:
         explicit_endpoint = (endpoint or "").strip()
         resolved_endpoint = (
@@ -79,7 +80,7 @@ class JevHttpAdapter:
         payload = {
             "model": self.model,
             "state": sanitize_input(input_text),
-            "questions": rubric_noul_questions(rubric),
+            "questions": rubric_noul_questions(rubric, include_criteria=True),
         }
         dim_ids = [str(dim["id"]) for dim in rubric["dimensions"]]
         req = urllib.request.Request(

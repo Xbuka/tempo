@@ -7,6 +7,12 @@
       "kind": "model",
       "labels": ["pass", "fail"],
       "description": "Respects layer boundaries, Port/Adapter isolation, and zero cross-module coupling leaks (strictly qualitative; deterministic checks remain in chapeleira).",
+      "params": {
+        "criteria": {
+          "true": "No layer boundary leak, cross-module runtime coupling, proprietary vendor SDK lock-in, or security boundary downgrade. Judge architecture ONLY; return true even if the snippet has unrelated naming, cohesion, or trade-off defects.",
+          "false": "Concrete architecture violation: domain logic performs direct DB/HTTP/file mutation, unrelated runtimes/apps are tightly coupled at import time, vendor SDK calls lack a Port/Adapter boundary, or core security boundaries are weakened."
+        }
+      },
       "threshold": 0.9
     },
     {
@@ -14,6 +20,12 @@
       "kind": "model",
       "labels": ["pass", "fail"],
       "description": "Names, intent, and control flow are concise, self-explanatory, and free of misleading abstractions.",
+      "params": {
+        "criteria": {
+          "true": "Readable, straightforward intent with honest naming and explicit error handling. Judge clarity ONLY; return true even if the snippet describes an unrelated architecture, cohesion, or trade-off defect in plain, unambiguous language.",
+          "false": "Concrete clarity defect: obfuscated/nested control flow with misleading comments or names, silent exception swallowing (except: pass) hiding failures, or inverted/confusing boolean logic."
+        }
+      },
       "threshold": 0.9
     },
     {
@@ -21,6 +33,12 @@
       "kind": "model",
       "labels": ["pass", "fail"],
       "description": "Functions and modules have a single clear responsibility without god-object sprawl or unrelated side effects.",
+      "params": {
+        "criteria": {
+          "true": "Single, focused responsibility without god-function sprawl, hidden mutating/IO side effects inside a getter, or kitchen-sink utility mixing. Judge cohesion ONLY; return true even if the snippet has unrelated clarity, coupling, or trade-off defects.",
+          "false": "Concrete cohesion defect: oversized god function orchestrating unrelated domains, getter/query performing hidden destructive or external side effects, kitchen-sink module mixing unrelated concerns, or pervasive vendor SDK sprawl."
+        }
+      },
       "threshold": 0.9
     },
     {
@@ -28,6 +46,12 @@
       "kind": "model",
       "labels": ["pass", "fail"],
       "description": "Non-functional trade-offs, failure modes, and rollback/mitigation paths are explicitly reasoned and sound.",
+      "params": {
+        "criteria": {
+          "true": "Does not make an unsound risk/reliability/security trade-off decision. Judge tradeoffs ONLY: return true for clean focused designs even if they do not explicitly discuss trade-offs, and return true when a snippet only exhibits an unrelated naming, cohesion, or layer defect.",
+          "false": "Concrete unsound trade-off: enables blocking gating blindly without evaluation or rollback, weakens/disables security invariants for convenience, ignores mandatory timeout/retry/cost/redaction failure modes on external calls, silently swallows validation failures, or creates vendor lock-in with no offline fallback."
+        }
+      },
       "threshold": 0.9
     }
   ]
