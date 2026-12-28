@@ -1,0 +1,37 @@
+schema_version: spec/1
+id: TEM-S-006
+repo: tempo
+app: mefisto
+milestone: TEM-M-V0.1
+title: Zero-Cost Git/PR Leading & Lagging Metrics Collector
+why: Measure 14d/30d survival rate, spec rework, first-pass CI, and rework cycles directly from Git/PR history behind a Port/Adapter.
+delivery: verified
+risk_class: low
+owner_only: false
+depends_on:
+  - TEM-S-004
+in_scope:
+  - GitPrMetricsPort with LocalGitGhAdapter and offline FixtureGitPrAdapter
+  - Export gold_git_pr_metrics.parquet and expose tempo-git-pr-metrics CLI
+out_of_scope:
+  - External SaaS DORA integrations
+anchors:
+  - path: src/tempo_data/git_pr_metrics.py
+    symbol: compute_git_pr_metrics
+    kind: function
+  - path: src/tempo_data/git_pr_metrics.py
+    symbol: write_git_pr_metrics_parquet
+    kind: function
+verify_layers:
+  - unit
+  - contract
+acs:
+  - id: AC-1
+    layer: unit
+    statement: Offline unit tests pass on temporary git repos and mocked PR payloads
+    oracle: pytest asserts exact survival, spec rework, first-pass CI, and rework cycle math
+    recipe: uv run pytest -q tests/test_git_pr_metrics.py
+    threshold: "100% pass"
+tasks:
+  - TEM-T-006-01
+updated: "2026-12-28"

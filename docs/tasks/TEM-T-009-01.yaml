@@ -1,0 +1,24 @@
+schema_version: task/1
+id: TEM-T-009-01
+spec: TEM-S-009
+milestone: TEM-M-V0.1
+repo: tempo
+title: Implement TelemetryExportPort and tempo-otlp-export CLI
+objective: Add stdlib-only OTLP/HTTP exporter with redaction, fail-closed auth header validation, and offline JSONL sink.
+executor_hint: claude
+acs:
+  - AC-1
+anchors:
+  - path: src/tempo_data/otlp_export.py
+    symbol: build_exporter
+    kind: function
+touch:
+  - src/tempo_data/otlp_export.py
+  - tests/test_otlp_export.py
+  - pyproject.toml
+tests_frozen: []
+verify_commands:
+  - uv run pytest -q tests/test_otlp_export.py
+done_when: Mock HTTP, redaction, and fail-closed header tests pass with zero vendor dependencies.
+max_diff_lines: 250
+updated: "2026-12-28"

@@ -1,0 +1,39 @@
+schema_version: spec/1
+id: TEM-S-005
+repo: tempo
+app: mefisto
+milestone: TEM-M-V0.1
+title: Cost/Defect Baselines & Deterministic Western Electric Control Bands
+why: Convert Gold run_record/1 and defect signatures into trustworthy north-star baselines and deterministic 1/2/3-sigma Western Electric control bands (zero LLM detection).
+delivery: verified
+risk_class: low
+owner_only: false
+depends_on:
+  - TEM-S-004
+in_scope:
+  - control_bands.py consuming bands/1 policy with 1/2/3-sigma tiers
+  - baselines.py computing verified_changes / USD and defect_recurrence_rate
+  - tempo-baselines CLI writing JSON and Markdown reports
+out_of_scope:
+  - LLM-based anomaly detection
+anchors:
+  - path: src/tempo_data/control_bands.py
+    symbol: evaluate_series
+    kind: function
+  - path: src/tempo_data/baselines.py
+    symbol: build_baselines_report
+    kind: function
+verify_layers:
+  - unit
+  - contract
+  - schema
+acs:
+  - id: AC-1
+    layer: unit
+    statement: Deterministic 1/2/3-sigma detection matches Western Electric rules and handles low-sample windows safely
+    oracle: pytest passes boundary and baseline math tests
+    recipe: uv run pytest -q tests/test_baselines_control_bands.py
+    threshold: "100% pass"
+tasks:
+  - TEM-T-005-01
+updated: "2026-12-28"

@@ -1,0 +1,40 @@
+schema_version: spec/1
+id: TEM-S-007
+repo: tempo
+app: mefisto
+milestone: TEM-M-V0.1
+title: Guardrail Rule Scoring Emitting rule_scores/1
+why: Close the mefisto -> capi feedback loop by scoring rule fires, false blocks, precision, and cost while enforcing immutable security rules.
+delivery: verified
+risk_class: medium
+owner_only: false
+depends_on:
+  - TEM-S-004
+in_scope:
+  - Score hook_events + feature_catalog + gold_run_records emitting rule_scores/1
+  - Enforce security_fixed true -> keep_block regardless of false-block rate
+  - Expose tempo-rule-scores CLI
+out_of_scope:
+  - Modifying capi runtime enforcement in chapeleira (CHA-S-007)
+anchors:
+  - path: src/tempo_data/rule_scoring.py
+    symbol: is_security_fixed_rule
+    kind: function
+  - path: src/tempo_data/rule_scoring.py
+    symbol: score_rules
+    kind: function
+verify_layers:
+  - unit
+  - contract
+  - security
+  - schema
+acs:
+  - id: AC-1
+    layer: security
+    statement: Security rules refuse downgrade recommendations even under 100% synthetic false blocks and payload validates against rule_scores/1
+    oracle: pytest asserts security_fixed true and recommendation keep_block
+    recipe: uv run pytest -q tests/test_rule_scoring.py
+    threshold: "100% pass"
+tasks:
+  - TEM-T-007-01
+updated: "2026-12-28"

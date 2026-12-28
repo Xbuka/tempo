@@ -11,7 +11,11 @@ depends_on:
   - TEM-M-BETA
 in_scope:
   - Medallion run_record/1 and agentsview ingestion with exact conservation (TEM-S-004)
+  - Cost/defect baselines and Western Electric control bands (TEM-S-005)
+  - Zero-cost Git/PR leading & lagging metrics collector (TEM-S-006)
+  - Guardrail rule scoring emitting rule_scores/1 (TEM-S-007)
   - saci qualitative rubric, 24-case starter gold set, and under-classification==0 gating guard (TEM-S-008)
+  - Optional vendor-neutral OTLP/HTTP telemetry exporter (TEM-S-009)
 out_of_scope:
   - Owner human sign-off on evals/saci/gold.jsonl (Wave 4 owner gate)
   - Local inference engine or arena migration (v0.2)
@@ -34,7 +38,11 @@ nfr_tradeoffs:
   mitigation: Keep Bronze strictly RO and deterministic checks separate from LLM Judge.
 specs:
   - TEM-S-004
+  - TEM-S-005
+  - TEM-S-006
+  - TEM-S-007
   - TEM-S-008
+  - TEM-S-009
 status: active
 related:
   - docs/intent.md
