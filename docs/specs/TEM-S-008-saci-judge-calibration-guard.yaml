@@ -1,0 +1,53 @@
+schema_version: spec/1
+id: TEM-S-008
+repo: tempo
+app: saci
+milestone: TEM-M-V0.1
+title: Qualitative Judge Rubric, Starter Gold Set & Under-Classification==0 Gating Guard
+why: Ensure the qualitative LLM Judge remains strictly advisory until calibrated against a human-reviewed gold set with zero under-classifications (EC-2).
+delivery: verified
+risk_class: medium
+owner_only: false
+depends_on:
+  - TEM-S-003
+in_scope:
+  - Canonical qualitative rubric evals/saci/rubric.json
+  - Sanitized 24-case starter gold set evals/saci/gold.jsonl
+  - judge_calibration/1 emission and fail-closed exit code in judge_eval.py
+  - Fail-closed advisory gating guard in judge.py and judge_cascade.py
+out_of_scope:
+  - Human sign-off on gold labels (Wave 4 owner gate)
+anchors:
+  - path: evals/saci/rubric.json
+    symbol: saci-qualitative-v1
+    kind: schema
+  - path: src/tempo_data/judge_eval.py
+    symbol: build_calibration_report
+    kind: function
+  - path: src/tempo_data/judge.py
+    symbol: resolve_effective_enforcement
+    kind: function
+  - path: src/tempo_data/judge_cascade.py
+    symbol: effective_system2_enforcement
+    kind: function
+verify_layers:
+  - unit
+  - contract
+  - security
+  - schema
+acs:
+  - id: AC-1
+    layer: schema
+    statement: judge_calibration/1 output validates fail-closed against canonical schema and flags under-classification with non-zero exit
+    oracle: pytest asserts judge_under_classification > 0 yields gating_eligible false
+    recipe: uv run pytest -q tests/test_judge_eval.py
+    threshold: "100% pass"
+  - id: AC-2
+    layer: contract
+    statement: Missing, mismatched rubric_sha, or unsigned calibration forces advisory enforcement
+    oracle: pytest verifies resolve_effective_enforcement returns advisory on every invalid case
+    recipe: uv run pytest -q tests/test_judge_eval.py tests/test_judge.py
+    threshold: "100% pass"
+tasks:
+  - TEM-T-008-01
+updated: "2026-12-28"

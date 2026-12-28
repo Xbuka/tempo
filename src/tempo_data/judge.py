@@ -118,6 +118,44 @@ def _config_flags(config: dict[str, Any] | None) -> tuple[bool, float, str]:
     return enabled, threshold, enforcement
 
 
+def resolve_effective_enforcement(
+    requested_enforcement: str,
+    *,
+    calibration_path: Path | None = None,
+    expected_rubric_sha: str | None = None,
+) -> tuple[str, str | None]:
+    """Fail-closed Judge gating guard: force ``advisory`` unless calibration is valid.
+
+    Blocking enforcement is allowed ONLY when a schema-valid ``judge_calibration/1``
+    report matches ``expected_rubric_sha`` (when provided), has
+    ``judge_under_classification == 0``, ``human_signed_off is True``, and
+    ``gating_eligible is True``.
+    """
+    if requested_enforcement != "blocking":
+        return "advisory", None
+    if calibration_path is None or not calibration_path.is_file():
+        return "advisory", "missing judge_calibration/1 report (forced advisory)"
+    try:
+        payload = json.loads(calibration_path.read_text(encoding="utf-8"))
+        jsonschema.Draft202012Validator(load_schema("judge_calibration.schema.json")).validate(
+            payload
+        )
+    except (OSError, ValueError, jsonschema.ValidationError) as exc:
+        return "advisory", f"invalid judge_calibration/1 report: {exc} (forced advisory)"
+    if expected_rubric_sha and payload.get("rubric_sha") != expected_rubric_sha:
+        return (
+            "advisory",
+            f"rubric_sha mismatch ({payload.get('rubric_sha')} != {expected_rubric_sha})",
+        )
+    if int(payload.get("judge_under_classification", 1)) != 0:
+        return "advisory", "judge_under_classification > 0 (forced advisory)"
+    if payload.get("human_signed_off") is not True:
+        return "advisory", "calibration lacks human_signed_off (forced advisory)"
+    if payload.get("gating_eligible") is not True:
+        return "advisory", "calibration gating_eligible is false (forced advisory)"
+    return "blocking", None
+
+
 def _stop_receipt(repo: Path) -> dict[str, Any] | None:
     """Run the fail-closed stop gate with no stdin; return its parsed JSON payload."""
     try:
@@ -337,7 +375,19 @@ def deterministic_scorecard(
     route_runner: Any = None,
 ) -> dict[str, Any]:
     """Build a fully-validated scorecard from repo-only facts plus opt-in AI gates."""
-    enabled, threshold, enforcement = _config_flags(config)
+    enabled, threshold, requested_enforcement = _config_flags(config)
+    cal_path = repo / ".storage" / "judge" / "calibration.json"
+    rubric_file = repo / "evals" / "saci" / "rubric.json"
+    expected_sha: str | None = None
+    if rubric_file.is_file():
+        import hashlib
+
+        expected_sha = hashlib.sha256(rubric_file.read_bytes()).hexdigest()[:12]
+    enforcement, _guard_reason = resolve_effective_enforcement(
+        requested_enforcement,
+        calibration_path=cal_path,
+        expected_rubric_sha=expected_sha,
+    )
     receipt = _stop_receipt(repo)
     rule_id = receipt.get("rule_id") if receipt else None
     rule_id = str(rule_id) if isinstance(rule_id, str) else None

@@ -428,6 +428,30 @@ def normalize_verdict(
     return verdict
 
 
+def effective_system2_enforcement(
+    repo: Path,
+    config: dict[str, Any] | None,
+    *,
+    calibration_path: Path | None = None,
+    expected_rubric_sha: str | None = None,
+) -> tuple[str, str | None]:
+    """Delegate gating eligibility to the fail-closed ``judge_calibration/1`` guard."""
+    from tempo_data.judge import resolve_effective_enforcement
+
+    requested = str(((config or {}).get("system2") or {}).get("enforcement", "advisory"))
+    cal = calibration_path or (repo / ".storage" / "judge" / "calibration.json")
+    rubric_sha = expected_rubric_sha
+    if rubric_sha is None:
+        rubric_file = repo / "evals" / "saci" / "rubric.json"
+        if rubric_file.is_file():
+            rubric_sha = hashlib.sha256(rubric_file.read_bytes()).hexdigest()[:12]
+    return resolve_effective_enforcement(
+        requested,
+        calibration_path=cal,
+        expected_rubric_sha=rubric_sha,
+    )
+
+
 def run_system2_pr(
     repo: Path,
     config: dict[str, Any],
@@ -439,11 +463,22 @@ def run_system2_pr(
     state: str = "",
     system2_runner: RunnerFn | None = None,
     route_runner: Callable[[list[str]], str] | None = None,
+    calibration_path: Path | None = None,
+    expected_rubric_sha: str | None = None,
 ) -> dict[str, Any] | None:
-    """Run the distinct-family validator only when the trigger policy allows it."""
+    """Run the distinct-family validator only when the trigger policy allows it.
+
+    Enforces the fail-closed calibration guard so uncalibrated runs stay advisory.
+    """
     s2 = config.get("system2") or {}
     if not config.get("enabled") or not s2.get("enabled"):
         return None
+    _effective, _reason = effective_system2_enforcement(
+        repo,
+        config,
+        calibration_path=calibration_path,
+        expected_rubric_sha=expected_rubric_sha,
+    )
     trigger = str(s2.get("trigger", "manual"))
     allowed = (
         trigger == "always"

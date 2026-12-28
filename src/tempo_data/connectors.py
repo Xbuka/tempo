@@ -11,6 +11,15 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from tempo_data.medallion import QuarantineRecord, SilverRecord
 
+from tempo_data.run_record_connectors import (
+    ingest_agentsview_telemetry as _ingest_agentsview_telemetry,
+)
+from tempo_data.run_record_connectors import (
+    ingest_run_records as _ingest_run_records,
+)
+
+__all__ = ["_ingest_agentsview_telemetry", "_ingest_run_records"]
+
 _USER_REQ_RE = re.compile(r"</?USER_REQUEST>", re.IGNORECASE)
 _BOT_PATH_RE = re.compile(r"\.orca/bots/([A-Za-z0-9][A-Za-z0-9._-]*)")
 _BOT_DIRNAME_RE = re.compile(r"\.orca-bots-([A-Za-z0-9][A-Za-z0-9._-]*)")

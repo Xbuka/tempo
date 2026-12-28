@@ -1,0 +1,42 @@
+schema_version: milestone/1
+id: TEM-M-V0.1
+version: v0.1
+kind: improvement
+repo: tempo
+scope: global
+parent_milestone: LAG-M-V0.1
+title: Real Evidence, Medallion Gold & Measured Qualitative Judge
+objective: Ingest real run_record/1 and agentsview telemetry into mefisto Gold with exact conservation, build the saci qualitative Judge calibration guard, compute baselines and control bands, collect Git/PR metrics, score guardrail rules, and add optional OTLP/HTTP export.
+depends_on:
+  - TEM-M-BETA
+in_scope:
+  - Medallion run_record/1 and agentsview ingestion with exact conservation (TEM-S-004)
+  - saci qualitative rubric, 24-case starter gold set, and under-classification==0 gating guard (TEM-S-008)
+out_of_scope:
+  - Owner human sign-off on evals/saci/gold.jsonl (Wave 4 owner gate)
+  - Local inference engine or arena migration (v0.2)
+exit_criteria:
+  - id: EC-1
+    statement: Exact conservation holds across Bronze, Silver, and Quarantine and gold_run_records.parquet exports real run_record/1 entries
+    metric: conservation_ok
+    threshold: "== true"
+    proof: uv run pytest tests/test_medallion_run_records.py and gold_conservation_report.json
+  - id: EC-2
+    statement: Uncalibrated, mismatched rubric_sha, or unsigned judge_calibration/1 strictly forces advisory mode
+    metric: judge_guard_test_pass
+    threshold: "100%"
+    proof: uv run pytest tests/test_judge_eval.py
+nfr_tradeoffs:
+  improves:
+    - Measured evidence, fail-closed calibration, and Bronze read-only guarantees
+  degrades:
+    - Additional DuckDB/Parquet contract checks per run
+  mitigation: Keep Bronze strictly RO and deterministic checks separate from LLM Judge.
+specs:
+  - TEM-S-004
+  - TEM-S-008
+status: active
+related:
+  - docs/intent.md
+  - docs/vision/VISION.md
+updated: "2026-12-28"

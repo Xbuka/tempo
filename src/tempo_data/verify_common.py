@@ -21,14 +21,28 @@ MAX_FINDING_MESSAGE = 1024
 
 
 def schema_dir() -> Path:
-    override = os.environ.get("HKIT_SCHEMA_DIR")
+    override = os.environ.get("HKIT_SCHEMA_DIR") or os.environ.get("TEMPO_LAGO_SCHEMAS_DIR")
     if override:
         return Path(override)
     return default_schema_dir()
 
 
+def canonical_schema_path(name: str) -> Path:
+    """Resolve a canonical schema: env override -> sibling ../lago/schemas -> bundled schemas."""
+    for env_key in ("TEMPO_LAGO_SCHEMAS_DIR", "HKIT_SCHEMA_DIR"):
+        override = os.environ.get(env_key)
+        if override:
+            candidate = Path(override) / name
+            if candidate.is_file():
+                return candidate
+    sibling = Path(__file__).resolve().parents[3] / "lago" / "schemas" / name
+    if sibling.is_file():
+        return sibling
+    return default_schema_dir() / name
+
+
 def load_schema(name: str) -> dict[str, Any]:
-    return json.loads((schema_dir() / name).read_text(encoding="utf-8"))
+    return json.loads(canonical_schema_path(name).read_text(encoding="utf-8"))
 
 
 def validate_payload(schema_name: str, payload: dict[str, Any]) -> None:

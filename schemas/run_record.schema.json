@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://agent-harness.local/schemas/run_record.schema.json",
+  "$id": "https://boiuna.xbuka.local/schemas/run_record.schema.json",
   "title": "RunRecord",
   "type": "object",
   "additionalProperties": false,
@@ -43,7 +43,7 @@
         "cached_tokens": { "type": "integer", "minimum": 0, "description": "Cached input tokens (subset of tokens_in)" },
         "reasoning_tokens": { "type": "integer", "minimum": 0, "description": "Thinking/reasoning tokens (subset of tokens_out)" },
         "usd": { "type": "number", "minimum": 0, "description": "Estimated cost in USD" },
-        "latency_s": { "type": "number", "minimum": 0, "description": "LLM call latency in seconds" }
+        "latency_s": { "type": "number", "minimum": 0, "description": "Observed acceptance or LLM call latency in seconds" }
       }
     },
     "acceptance": {
@@ -57,6 +57,16 @@
       }
     },
     "verdict": { "type": "string", "enum": ["pass", "fail", "error"] },
+    "counterfactual": {
+      "type": "string",
+      "enum": ["IMPROVED", "REGRESSED", "UNCHANGED", "CHANGED"],
+      "description": "Comparison verdict against baseline record when --compare is provided"
+    },
+    "cache_mode": {
+      "type": "string",
+      "enum": ["on", "off"],
+      "description": "Observed HKIT_CACHE mode"
+    },
     "artifacts": {
       "type": "array",
       "items": {

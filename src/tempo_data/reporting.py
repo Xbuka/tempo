@@ -597,10 +597,12 @@ def _build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="cmd", required=True)
     run = sub.add_parser("run")
     run.add_argument("--all-projects", action="store_true")
-    run.add_argument("--project-filter", default="alti")
+    run.add_argument("--project-filter", default=None)
     run.add_argument("--project-name", default=None)
     run.add_argument("--out-dir", default=str(DEFAULT_OUTPUT_DIR))
     run.add_argument("--hkit-storage", default=None)
+    run.add_argument("--run-records-dir", default=None)
+    run.add_argument("--agentsview-dir", default=None)
     run.add_argument("--repo-dir", default=None)
     sub.add_parser("export-shards")
     sub.add_parser("laya-calibrate").add_argument("--out-dir", default=str(DEFAULT_OUTPUT_DIR))
@@ -658,6 +660,8 @@ def run_cli(argv: list[str] | None = None) -> int:
     """Parse ``argv`` and dispatch a reporting/ETL subcommand; return exit code."""
     args = _build_parser().parse_args(argv)
     if args.cmd == "run":
+        import os
+
         from tempo_data.bronze_jail import enter_jail
         from tempo_data.medallion import BronzeConfig
 
@@ -669,12 +673,19 @@ def run_cli(argv: list[str] | None = None) -> int:
                 "feedback_ledger_path": repo_dir / "harness/governance/feedback_ledger.jsonl",
                 "governance_dir": repo_dir / "harness/governance",
             }
+        project_filter = (
+            args.project_filter
+            if args.project_filter is not None
+            else (os.environ.get("TEMPO_PROJECT_FILTER") or None)
+        )
         cfg = BronzeConfig(
             output_dir=Path(args.out_dir),
-            project_filter=args.project_filter,
+            project_filter=project_filter,
             project_name=args.project_name,
             all_projects=args.all_projects,
             hkit_storage_dir=Path(args.hkit_storage) if args.hkit_storage else None,
+            run_records_dir=Path(args.run_records_dir) if args.run_records_dir else None,
+            agentsview_dir=Path(args.agentsview_dir) if args.agentsview_dir else None,
             **overrides,
         )
         state = enter_jail(cfg, argv if argv is not None else sys.argv[1:])

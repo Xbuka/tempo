@@ -1,0 +1,35 @@
+schema_version: task/1
+id: TEM-T-008-01
+spec: TEM-S-008
+milestone: TEM-M-V0.1
+repo: tempo
+title: Build saci rubric, 24-case gold set, calibration report & fail-closed guard
+objective: Add evals/saci rubric and sanitized 24-case gold set, emit schema-validated judge_calibration/1 in tempo-judge-eval, and enforce advisory-only gating unless calibrated and signed off.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: src/tempo_data/judge_eval.py
+    symbol: build_calibration_report
+    kind: function
+  - path: src/tempo_data/judge.py
+    symbol: resolve_effective_enforcement
+    kind: function
+touch:
+  - evals/saci/rubric.json
+  - evals/saci/gold.jsonl
+  - schemas/judge_calibration.schema.json
+  - schemas/rule_scores.schema.json
+  - src/tempo_data/judge_eval.py
+  - src/tempo_data/judge.py
+  - src/tempo_data/judge_cascade.py
+  - tests/test_judge_eval.py
+tests_frozen: []
+verify_commands:
+  - uv run ruff format --check .
+  - uv run ruff check .
+  - uv run pytest -q tests/test_judge_eval.py tests/test_judge.py tests/test_judge_cascade.py
+done_when: Starter gold set has >= 20 sanitized cases, calibration validates against judge_calibration/1, and gating guard stays advisory fail-closed.
+max_diff_lines: 450
+updated: "2026-12-28"

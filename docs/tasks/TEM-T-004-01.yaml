@@ -1,0 +1,34 @@
+schema_version: task/1
+id: TEM-T-004-01
+spec: TEM-S-004
+milestone: TEM-M-V0.1
+repo: tempo
+title: Add run_record/1 and agentsview Bronze connectors and Gold conservation report
+objective: Wire read-only run_record/1 and agentsview ingestion into mefisto Medallion ETL with schema validation, redaction, exact conservation, and Gold Parquet/JSON outputs.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: src/tempo_data/connectors.py
+    symbol: _ingest_run_records
+    kind: function
+  - path: src/tempo_data/medallion.py
+    symbol: run_medallion
+    kind: function
+touch:
+  - src/tempo_data/connectors.py
+  - src/tempo_data/medallion.py
+  - src/tempo_data/reporting.py
+  - src/tempo_data/bronze_jail.py
+  - src/tempo_data/verify_common.py
+  - schemas/run_record.schema.json
+  - tests/test_medallion_run_records.py
+tests_frozen: []
+verify_commands:
+  - uv run ruff format --check .
+  - uv run ruff check .
+  - uv run pytest -q tests/test_medallion_run_records.py tests/test_medallion.py tests/test_bronze_jail.py
+done_when: Conservation, Bronze RO checksum, redaction, and existing Medallion tests all pass cleanly.
+max_diff_lines: 450
+updated: "2026-12-28"
