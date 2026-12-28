@@ -26,6 +26,7 @@ from tempo_data.verify_common import load_schema
 
 RUBRIC_SCHEMA = "judge_rubric.schema.json"
 REPORT_SCHEMA = "judge_eval.schema.json"
+CALIBRATION_SCHEMA = "judge_calibration.schema.json"
 BINARY_LABELS = ["pass", "fail"]
 PREDICTOR_TIMEOUT = 120
 MAX_CASES = 500
@@ -300,6 +301,59 @@ def validate_report(report: dict[str, Any]) -> None:
         raise EvalError(f"invalid judge eval report at {where}: {exc.message}") from exc
 
 
+def build_calibration_report(
+    eval_report: dict[str, Any],
+    *,
+    human_signed_off: bool = False,
+    reviewer: str | None = None,
+) -> dict[str, Any]:
+    """Build and fail-closed validate a ``judge_calibration/1`` report from an eval report."""
+    from datetime import UTC, datetime
+
+    per_dim: dict[str, Any] = {}
+    total_under = 0
+    for dim_id, metrics in eval_report["dimensions"].items():
+        under = int(metrics["false_pass"])
+        over = int(metrics["false_block"])
+        total_under += under
+        per_dim[dim_id] = {
+            "cases": int(metrics["cases"]),
+            "agreement": float(metrics["accuracy"]),
+            "under_classifications": under,
+            "over_classifications": over,
+            "kappa": metrics["kappa"],
+            "kind": str(metrics["kind"]),
+            "threshold": float(metrics["threshold"]),
+            "status": str(metrics["status"]),
+        }
+    gating_eligible = (
+        total_under == 0 and bool(human_signed_off) and eval_report["verdict"] == "PASS"
+    )
+    predictor: dict[str, Any] = {"kind": str(eval_report["predictor"]["kind"])}
+    if "cmd" in eval_report["predictor"]:
+        predictor["cmd"] = str(eval_report["predictor"]["cmd"])
+    calibration: dict[str, Any] = {
+        "schema_version": "judge_calibration/1",
+        "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "rubric_id": str(eval_report["rubric_id"]),
+        "rubric_sha": str(eval_report["rubric_sha"]),
+        "case_count": int(eval_report["cases"]),
+        "per_dimension_agreement": per_dim,
+        "judge_under_classification": total_under,
+        "gating_eligible": gating_eligible,
+        "human_signed_off": bool(human_signed_off),
+        "reviewer": reviewer,
+        "verdict": str(eval_report["verdict"]),
+        "predictor": predictor,
+    }
+    try:
+        jsonschema.Draft202012Validator(load_schema(CALIBRATION_SCHEMA)).validate(calibration)
+    except jsonschema.ValidationError as exc:
+        where = ".".join(str(p) for p in exc.absolute_path) or "<root>"
+        raise EvalError(f"invalid judge calibration report at {where}: {exc.message}") from exc
+    return calibration
+
+
 # --- CLI ----------------------------------------------------------------------
 
 
@@ -327,18 +381,39 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rubric", type=Path, required=True, help="rubric.json path")
     parser.add_argument("--gold", type=Path, required=True, help="gold.jsonl path")
     parser.add_argument("--out", type=Path, help="report path (default .storage/judge)")
+    parser.add_argument(
+        "--calibration-out",
+        type=Path,
+        default=None,
+        help="optional judge_calibration/1 output path",
+    )
+    parser.add_argument(
+        "--human-signed-off",
+        action="store_true",
+        help="mark calibration report as human-reviewed (required for gating_eligible)",
+    )
+    parser.add_argument("--reviewer", default=None, help="optional reviewer identifier")
     parser.add_argument("--predictor-cmd", default=None, help="external predictor for model dims")
     args = parser.parse_args(argv)
     try:
         report = run_eval(args.rubric, args.gold, predictor_cmd=args.predictor_cmd)
+        calibration = build_calibration_report(
+            report,
+            human_signed_off=args.human_signed_off,
+            reviewer=args.reviewer,
+        )
     except EvalError as exc:
         print(f"tempo-judge-eval: {exc}", file=sys.stderr)
         return EXIT_INPUT
     target = args.out or Path(".storage/judge") / f"eval_{report['rubric_id']}.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    cal_target = args.calibration_out or target.parent / f"calibration_{report['rubric_id']}.json"
+    cal_target.parent.mkdir(parents=True, exist_ok=True)
+    cal_target.write_text(json.dumps(calibration, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
-    return EXIT_PASS if report["verdict"] == "PASS" else EXIT_FAIL
+    failed = report["verdict"] != "PASS" or int(calibration["judge_under_classification"]) > 0
+    return EXIT_FAIL if failed else EXIT_PASS
 
 
 if __name__ == "__main__":

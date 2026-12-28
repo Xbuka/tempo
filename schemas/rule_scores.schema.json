@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://boiuna.xbuka.local/schemas/rule_scores.schema.json",
+  "title": "Guardrail Rule Scores (rule_scores/1)",
+  "description": "Per-rule guardrail effectiveness and friction scores produced by tempo/mefisto and consumed advisory-only by chapeleira/capi. Fixed security rules must never downgrade.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "generated_at",
+    "repo",
+    "window_days",
+    "total_events",
+    "rules"
+  ],
+  "properties": {
+    "schema_version": { "const": "rule_scores/1" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "repo": { "type": "string", "minLength": 1 },
+    "window_days": { "type": "integer", "minimum": 1 },
+    "total_events": { "type": "integer", "minimum": 0 },
+    "source_run_records": { "type": "integer", "minimum": 0 },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rule_id",
+          "fires",
+          "false_blocks",
+          "precision",
+          "token_cost_usd",
+          "recommendation",
+          "security_fixed"
+        ],
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "minLength": 1,
+            "not": { "pattern": ":[0-9]+|#L[0-9]+" }
+          },
+          "fires": { "type": "integer", "minimum": 0 },
+          "false_blocks": { "type": "integer", "minimum": 0 },
+          "precision": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+          "token_cost_usd": { "type": "number", "minimum": 0 },
+          "recommendation": {
+            "type": "string",
+            "enum": [
+              "keep_block",
+              "downgrade_to_warn",
+              "review_noisy",
+              "insufficient_data"
+            ]
+          },
+          "security_fixed": { "type": "boolean" },
+          "feature": {
+            "type": "string",
+            "minLength": 1,
+            "not": { "pattern": ":[0-9]+|#L[0-9]+" }
+          },
+          "group": {
+            "type": "string",
+            "minLength": 1,
+            "not": { "pattern": ":[0-9]+|#L[0-9]+" }
+          },
+          "rationale": {
+            "type": "string",
+            "minLength": 1,
+            "not": { "pattern": ":[0-9]+|#L[0-9]+" }
+          }
+        },
+        "if": {
+          "properties": { "security_fixed": { "const": true } },
+          "required": ["security_fixed"]
+        },
+        "then": {
+          "properties": { "recommendation": { "const": "keep_block" } }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,54 @@
+schema_version: spec/1
+id: TEM-S-004
+repo: tempo
+app: mefisto
+milestone: TEM-M-V0.1
+title: Ingest run_record/1 and agentsview Telemetry into Medallion Gold
+why: Establish the EC-1 Medallion pipeline turning real run_record/1 receipts and agentsview JSONL telemetry into redacted Silver and Gold DuckDB/Parquet datasets with strict conservation.
+delivery: verified
+risk_class: medium
+owner_only: false
+depends_on:
+  - TEM-S-003
+in_scope:
+  - Read-only run_record/1 and agentsview connectors in connectors.py
+  - Env/CLI-driven TEMPO_PROJECT_FILTER default (unfiltered by default)
+  - Gold exports gold_run_records.parquet and gold_conservation_report.json
+  - Preserve Bronze RO Seatbelt jail invariants including new input directories
+out_of_scope:
+  - Mutating Bronze input directories
+  - Baseline math and control bands (TEM-S-005)
+anchors:
+  - path: src/tempo_data/connectors.py
+    symbol: _ingest_run_records
+    kind: function
+  - path: src/tempo_data/connectors.py
+    symbol: _ingest_agentsview_telemetry
+    kind: function
+  - path: src/tempo_data/medallion.py
+    symbol: run_medallion
+    kind: function
+  - path: src/tempo_data/bronze_jail.py
+    symbol: jail_roots
+    kind: function
+verify_layers:
+  - unit
+  - contract
+  - security
+  - schema
+acs:
+  - id: AC-1
+    layer: contract
+    statement: Exact conservation invariant holds across valid and malformed run_record/1 and agentsview records
+    oracle: pytest asserts ingested == silver + quarantine and gold_conservation_report.json validates
+    recipe: uv run pytest -q tests/test_medallion_run_records.py
+    threshold: "100% pass"
+  - id: AC-2
+    layer: security
+    statement: Bronze inputs remain byte-identical and synthetic secrets/emails are redacted before Silver/Gold writes
+    oracle: SHA256 checksums unchanged and redacted markers present with zero leaked tokens
+    recipe: uv run pytest -q tests/test_medallion_run_records.py
+    threshold: "0 leaks"
+tasks:
+  - TEM-T-004-01
+updated: "2026-12-28"

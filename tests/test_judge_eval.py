@@ -111,3 +111,82 @@ def test_model_dimension_requires_predictor(tmp_path: Path) -> None:
     )
     assert report["verdict"] == "PASS"
     assert report["predictor"]["kind"] == "command"
+
+
+def test_saci_starter_gold_set_and_calibration_guard(tmp_path: Path) -> None:
+    from tempo_data.judge import resolve_effective_enforcement
+
+    saci_dir = _REPO_ROOT / "evals" / "saci"
+    rubric = judge_eval.load_rubric(saci_dir / "rubric.json")
+    gold = judge_eval.load_gold(saci_dir / "gold.jsonl", rubric)
+    assert len(gold) >= 20
+    # Zero local home paths inside saci evals.
+    for path in saci_dir.rglob("*"):
+        if path.is_file():
+            text = path.read_text(encoding="utf-8")
+            assert "/Users/" not in text
+            assert "/home/" not in text
+
+    # Failing predictor produces under_classification > 0 and gating_eligible == False.
+    fail_report = judge_eval.run_eval(
+        saci_dir / "rubric.json",
+        saci_dir / "gold.jsonl",
+        predictor_cmd=(
+            "python3 -c 'import json; print(json.dumps("
+            '{"architecture":"pass","clarity":"pass","cohesion":"pass","tradeoffs":"pass"}))\''
+        ),
+    )
+    cal_fail = judge_eval.build_calibration_report(fail_report, human_signed_off=False)
+    assert cal_fail["judge_under_classification"] > 0
+    assert cal_fail["gating_eligible"] is False
+
+    cal_path = tmp_path / "calibration.json"
+    cal_path.write_text(json.dumps(cal_fail), encoding="utf-8")
+    eff, reason = resolve_effective_enforcement(
+        "blocking",
+        calibration_path=cal_path,
+        expected_rubric_sha=cal_fail["rubric_sha"],
+    )
+    assert eff == "advisory"
+    assert reason is not None
+
+    # Valid unsigned report still forces advisory.
+    perfect_report = dict(fail_report)
+    perfect_report["verdict"] = "PASS"
+    perfect_report["dimensions"] = {
+        k: dict(v, accuracy=1.0, false_pass=0, false_block=0, kappa=1.0, status="PASS")
+        for k, v in fail_report["dimensions"].items()
+    }
+    cal_unsigned = judge_eval.build_calibration_report(perfect_report, human_signed_off=False)
+    assert cal_unsigned["judge_under_classification"] == 0
+    assert cal_unsigned["gating_eligible"] is False
+    cal_path.write_text(json.dumps(cal_unsigned), encoding="utf-8")
+    eff, _ = resolve_effective_enforcement(
+        "blocking",
+        calibration_path=cal_path,
+        expected_rubric_sha=cal_unsigned["rubric_sha"],
+    )
+    assert eff == "advisory"
+
+    # Mismatched rubric_sha forces advisory even if signed off.
+    cal_signed = judge_eval.build_calibration_report(
+        perfect_report, human_signed_off=True, reviewer="owner"
+    )
+    assert cal_signed["gating_eligible"] is True
+    cal_path.write_text(json.dumps(cal_signed), encoding="utf-8")
+    eff, reason = resolve_effective_enforcement(
+        "blocking",
+        calibration_path=cal_path,
+        expected_rubric_sha="000000000000",
+    )
+    assert eff == "advisory"
+    assert "mismatch" in (reason or "")
+
+    # Matching rubric_sha + under_classification == 0 + human_signed_off allows blocking.
+    eff, reason = resolve_effective_enforcement(
+        "blocking",
+        calibration_path=cal_path,
+        expected_rubric_sha=cal_signed["rubric_sha"],
+    )
+    assert eff == "blocking"
+    assert reason is None

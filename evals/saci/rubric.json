@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "id": "saci-qualitative-v1",
+  "dimensions": [
+    {
+      "id": "architecture",
+      "kind": "model",
+      "labels": ["pass", "fail"],
+      "description": "Respects layer boundaries, Port/Adapter isolation, and zero cross-module coupling leaks (strictly qualitative; deterministic checks remain in chapeleira).",
+      "threshold": 0.9
+    },
+    {
+      "id": "clarity",
+      "kind": "model",
+      "labels": ["pass", "fail"],
+      "description": "Names, intent, and control flow are concise, self-explanatory, and free of misleading abstractions.",
+      "threshold": 0.9
+    },
+    {
+      "id": "cohesion",
+      "kind": "model",
+      "labels": ["pass", "fail"],
+      "description": "Functions and modules have a single clear responsibility without god-object sprawl or unrelated side effects.",
+      "threshold": 0.9
+    },
+    {
+      "id": "tradeoffs",
+      "kind": "model",
+      "labels": ["pass", "fail"],
+      "description": "Non-functional trade-offs, failure modes, and rollback/mitigation paths are explicitly reasoned and sound.",
+      "threshold": 0.9
+    }
+  ]
+}

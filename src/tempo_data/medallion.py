@@ -7,7 +7,7 @@ import os
 import re
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -21,6 +21,13 @@ from tempo_data.connectors import (
     _ingest_hkit_telemetry,
     _ingest_opencode_db,
     _ingest_pi_sessions,
+)
+from tempo_data.run_record_connectors import (
+    EC1_REAL_RUN_RECORDS_THRESHOLD,
+    GOLD_RUN_RECORDS_SCHEMA,
+    RunRecordGoldRow,
+    ingest_v01_sources,
+    write_conservation_report,
 )
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -87,6 +94,11 @@ _ERROR = re.compile(
 )
 
 
+def default_project_filter() -> str | None:
+    raw = os.environ.get("TEMPO_PROJECT_FILTER")
+    return raw.strip() if raw and raw.strip() else None
+
+
 @dataclass(frozen=True)
 class BronzeConfig:
     feedback_ledger_path: Path = DEFAULT_CORPUS_ROOT / "harness/governance/feedback_ledger.jsonl"
@@ -98,7 +110,9 @@ class BronzeConfig:
     agy_brain_dir: Path = DEFAULT_AGY_BRAIN
     pi_sessions_dir: Path = DEFAULT_PI_SESSIONS
     hkit_storage_dir: Path | None = None
-    project_filter: str | None = "alti"
+    run_records_dir: Path | None = None
+    agentsview_dir: Path | None = None
+    project_filter: str | None = field(default_factory=default_project_filter)
     all_projects: bool = False
     output_dir: Path = DEFAULT_OUTPUT_DIR
     schemas_dir: Path = DEFAULT_SCHEMAS_DIR
@@ -546,44 +560,80 @@ def run_medallion(config: BronzeConfig | None = None) -> dict[str, Any]:
     out_dir = _project_output_dir(cfg.output_dir, cfg.project_name)
     silver: list[SilverRecord] = []
     quarantine: list[QuarantineRecord] = []
+    gold_run_records: list[RunRecordGoldRow] = []
+    by_source: dict[str, int] = {}
+
+    def _track(name: str, count: int) -> int:
+        by_source[name] = by_source.get(name, 0) + count
+        return count
+
     ingested = 0
-    ingested += _ingest_feedback_ledger(cfg.feedback_ledger_path, silver, quarantine)
-    ingested += _ingest_governance_docs(cfg.governance_dir, silver, quarantine)
-    ingested += _ingest_git_commits(cfg.alti_repo_dir, silver, quarantine)
-    ingested += _ingest_opencode_db(
-        cfg.opencode_db_path,
-        silver,
-        quarantine,
-        project_filter=cfg.project_filter,
-        all_projects=cfg.all_projects,
+    ingested += _track(
+        "feedback_ledger",
+        _ingest_feedback_ledger(cfg.feedback_ledger_path, silver, quarantine),
     )
-    ingested += _ingest_claude_sessions(
-        cfg.claude_projects_dir,
-        cfg.claude_glob_pattern,
-        silver,
-        quarantine,
-        project_filter=cfg.project_filter,
-        all_projects=cfg.all_projects,
+    ingested += _track(
+        "governance_doc",
+        _ingest_governance_docs(cfg.governance_dir, silver, quarantine),
     )
-    ingested += _ingest_antigravity_sessions(
-        cfg.agy_brain_dir, cfg.project_filter, cfg.all_projects, silver, quarantine
+    ingested += _track("git_commit", _ingest_git_commits(cfg.alti_repo_dir, silver, quarantine))
+    ingested += _track(
+        "opencode_session",
+        _ingest_opencode_db(
+            cfg.opencode_db_path,
+            silver,
+            quarantine,
+            project_filter=cfg.project_filter,
+            all_projects=cfg.all_projects,
+        ),
     )
-    ingested += _ingest_pi_sessions(
-        cfg.pi_sessions_dir, cfg.project_filter, cfg.all_projects, silver, quarantine
+    ingested += _track(
+        "claude_session",
+        _ingest_claude_sessions(
+            cfg.claude_projects_dir,
+            cfg.claude_glob_pattern,
+            silver,
+            quarantine,
+            project_filter=cfg.project_filter,
+            all_projects=cfg.all_projects,
+        ),
     )
-    ingested += _ingest_hkit_telemetry(cfg.hkit_storage_dir, silver, quarantine)
+    ingested += _track(
+        "agy_session",
+        _ingest_antigravity_sessions(
+            cfg.agy_brain_dir, cfg.project_filter, cfg.all_projects, silver, quarantine
+        ),
+    )
+    ingested += _track(
+        "pi_session",
+        _ingest_pi_sessions(
+            cfg.pi_sessions_dir, cfg.project_filter, cfg.all_projects, silver, quarantine
+        ),
+    )
+    ingested += _track(
+        "hkit_telemetry", _ingest_hkit_telemetry(cfg.hkit_storage_dir, silver, quarantine)
+    )
+    ingested += ingest_v01_sources(cfg, silver, quarantine, gold_run_records, by_source)
+    if ingested != len(silver) + len(quarantine):
+        raise ValueError(
+            f"conservation invariant violated: ingested={ingested} != "
+            f"silver={len(silver)} + quarantine={len(quarantine)}"
+        )
     silver_path = out_dir / "silver/records.parquet"
     quarantine_path = silver_path.parent / "quarantine.parquet"
     gold_path = out_dir / "gold/session_signals.parquet"
+    gold_run_records_path = out_dir / "gold/gold_run_records.parquet"
+    conservation_path = out_dir / "gold/gold_conservation_report.json"
     _write_parquet_models(silver, _SILVER_SCHEMA, silver_path)
     _write_parquet_models(quarantine, _QUARANTINE_SCHEMA, quarantine_path)
+    _write_parquet_models(gold_run_records, GOLD_RUN_RECORDS_SCHEMA, gold_run_records_path)
     gold_path.parent.mkdir(parents=True, exist_ok=True)
     with duckdb.connect() as conn:
         conn.execute(
             f"COPY (SELECT * FROM read_parquet('{silver_path.as_posix()}') "
             "WHERE pain_score > 0 OR source_type IN "
             "('feedback_ledger', 'git_commit', 'governance_doc', 'hkit_receipt', "
-            "'hkit_hook_state') "
+            "'hkit_hook_state', 'run_record', 'agentsview') "
             f"ORDER BY pain_score DESC, record_id ASC) TO '{gold_path.as_posix()}' "
             "(FORMAT PARQUET)"
         )
@@ -601,6 +651,18 @@ def run_medallion(config: BronzeConfig | None = None) -> dict[str, Any]:
     )
     silver_n, silver_hash = compute_table_checksum(silver_path)
     gold_n, gold_hash = compute_table_checksum(gold_path)
+    gold_rr_n, gold_rr_hash = compute_table_checksum(gold_run_records_path)
+    timestamp_utc = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    write_conservation_report(
+        conservation_path,
+        timestamp_utc=timestamp_utc,
+        ingested=ingested,
+        silver_count=len(silver),
+        quarantine_count=len(quarantine),
+        gold_rr_count=gold_rr_n,
+        gold_rr_hash=gold_rr_hash,
+        by_source=by_source,
+    )
     manifest = {
         "project_name": cfg.project_name,
         "bronze_jail": cfg.bronze_jail,
@@ -609,9 +671,11 @@ def run_medallion(config: BronzeConfig | None = None) -> dict[str, Any]:
         "silver_rows": len(silver),
         "quarantine_rows": len(quarantine),
         "conservation_ok": ingested == len(silver) + len(quarantine),
+        "gold_real_run_records": gold_rr_n,
+        "ec1_satisfied": gold_rr_n >= EC1_REAL_RUN_RECORDS_THRESHOLD,
         "silver_checksum": {"count": silver_n, "sum_hash": silver_hash},
         "gold_checksum": {"count": gold_n, "sum_hash": gold_hash},
-        "timestamp_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "timestamp_utc": timestamp_utc,
     }
     manifest_path = out_dir / "manifest.json"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)

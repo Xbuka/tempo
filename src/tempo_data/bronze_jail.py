@@ -48,6 +48,10 @@ def jail_roots(cfg: BronzeConfig) -> list[Path]:
     add(Path(os.path.realpath(cfg.opencode_db_path)).parent)
     add(cfg.feedback_ledger_path)
     add(cfg.governance_dir)
+    if cfg.run_records_dir is not None:
+        add(cfg.run_records_dir)
+    if cfg.agentsview_dir is not None:
+        add(cfg.agentsview_dir)
 
     git = cfg.alti_repo_dir / ".git"
     add(git)

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://boiuna.xbuka.local/schemas/judge_calibration.schema.json",
+  "title": "Qualitative Judge Calibration Report (judge_calibration/1)",
+  "description": "Calibration report comparing qualitative Judge predictions against a human-reviewed gold set. Gating is fail-closed unless judge_under_classification == 0 and human_signed_off == true.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "generated_at",
+    "rubric_id",
+    "rubric_sha",
+    "case_count",
+    "per_dimension_agreement",
+    "judge_under_classification",
+    "gating_eligible",
+    "human_signed_off"
+  ],
+  "properties": {
+    "schema_version": { "const": "judge_calibration/1" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "rubric_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$" },
+    "rubric_sha": { "type": "string", "pattern": "^[0-9a-f]{12,64}$" },
+    "case_count": { "type": "integer", "minimum": 1 },
+    "per_dimension_agreement": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cases",
+          "agreement",
+          "under_classifications",
+          "over_classifications",
+          "threshold",
+          "status"
+        ],
+        "properties": {
+          "cases": { "type": "integer", "minimum": 1 },
+          "agreement": { "type": "number", "minimum": 0, "maximum": 1 },
+          "under_classifications": { "type": "integer", "minimum": 0 },
+          "over_classifications": { "type": "integer", "minimum": 0 },
+          "kappa": { "type": ["number", "null"], "minimum": -1, "maximum": 1 },
+          "kind": { "type": "string", "enum": ["deterministic", "model"] },
+          "threshold": { "type": "number", "minimum": 0, "maximum": 1 },
+          "status": { "type": "string", "enum": ["PASS", "FAIL"] }
+        }
+      }
+    },
+    "judge_under_classification": { "type": "integer", "minimum": 0 },
+    "gating_eligible": { "type": "boolean" },
+    "human_signed_off": { "type": "boolean" },
+    "reviewer": { "type": ["string", "null"] },
+    "verdict": { "type": "string", "enum": ["PASS", "FAIL"] },
+    "predictor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["deterministic", "command", "model"] },
+        "model": { "type": "string", "minLength": 1 },
+        "cmd": { "type": "string", "minLength": 1 }
+      }
+    }
+  },
+  "if": {
+    "properties": { "gating_eligible": { "const": true } },
+    "required": ["gating_eligible"]
+  },
+  "then": {
+    "properties": {
+      "judge_under_classification": { "const": 0 },
+      "human_signed_off": { "const": true }
+    }
+  }
+}
