@@ -49,16 +49,54 @@ def sanitize_input(input_text: str) -> str:
     return redacted
 
 
-def rubric_noul_questions(rubric: dict[str, Any]) -> dict[str, dict[str, str]]:
+def rubric_noul_questions(
+    rubric: dict[str, Any],
+    *,
+    include_criteria: bool = False,
+) -> dict[str, dict[str, Any]]:
     """Map rubric dimensions to typed closed-set ``noul`` (yes/no) questions."""
-    questions: dict[str, dict[str, str]] = {}
+    questions: dict[str, dict[str, Any]] = {}
     for dim in rubric.get("dimensions", []):
         dim_id = str(dim["id"])
         desc = str(dim.get("description") or "").strip()
-        questions[dim_id] = {
-            "type": "noul",
-            "instructions": f"Does this artifact PASS the '{dim_id}' criterion? {desc}".strip(),
-        }
+        if include_criteria:
+            entry: dict[str, Any] = {
+                "type": "noul",
+                "instructions": (
+                    f"Does this artifact PASS the '{dim_id}' criterion "
+                    f"(no violation or defect on '{dim_id}')? {desc}"
+                ).strip(),
+            }
+            params = dim.get("params")
+            custom = params.get("criteria") if isinstance(params, dict) else None
+            if (
+                isinstance(custom, dict)
+                and isinstance(custom.get("true"), str)
+                and custom["true"].strip()
+                and isinstance(custom.get("false"), str)
+                and custom["false"].strip()
+            ):
+                entry["criteria"] = {
+                    "true": custom["true"].strip(),
+                    "false": custom["false"].strip(),
+                }
+            else:
+                entry["criteria"] = {
+                    "true": (
+                        f"Artifact is sound or neutral on '{dim_id}' with no violation, "
+                        f"anti-pattern, or defect regarding: {desc}"
+                    ).strip(),
+                    "false": (
+                        f"Artifact exhibits a concrete violation, anti-pattern, "
+                        f"or unsound defect regarding: {desc}"
+                    ).strip(),
+                }
+            questions[dim_id] = entry
+        else:
+            questions[dim_id] = {
+                "type": "noul",
+                "instructions": f"Does this artifact PASS the '{dim_id}' criterion? {desc}".strip(),
+            }
     if not questions:
         raise DecisionAdapterError("rubric contains zero dimensions")
     return questions
@@ -153,7 +191,7 @@ def build_decision_adapter(
     api_key: str | None = None,
     command: str | None = None,
     timeout_s: float = 15.0,
-    pass_threshold: float = 0.5,
+    pass_threshold: float | None = None,
 ) -> DecisionPort:
     """Instantiate a configured ``DecisionPort`` adapter by provider name."""
     name = provider.strip().lower()
@@ -165,7 +203,7 @@ def build_decision_adapter(
             endpoint=endpoint or GeminiDecisionsAdapter.DEFAULT_ENDPOINT,
             api_key=api_key,
             timeout_s=timeout_s,
-            pass_threshold=pass_threshold,
+            pass_threshold=0.5 if pass_threshold is None else pass_threshold,
         )
     if name == "jev":
         from tempo_data.saci.adapters.jev_http import JevHttpAdapter
@@ -175,7 +213,9 @@ def build_decision_adapter(
             endpoint=endpoint,
             api_key=api_key,
             timeout_s=timeout_s,
-            pass_threshold=pass_threshold,
+            pass_threshold=(
+                JevHttpAdapter.DEFAULT_PASS_THRESHOLD if pass_threshold is None else pass_threshold
+            ),
         )
     if name == "local-engine":
         from tempo_data.saci.adapters.local_engine import LocalEngineAdapter

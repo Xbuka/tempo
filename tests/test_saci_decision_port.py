@@ -117,6 +117,20 @@ def test_central_sanitize_input_and_noul_questions() -> None:
     questions = rubric_noul_questions(_mini_rubric())
     assert set(questions) == {"architecture", "clarity"}
     assert questions["architecture"]["type"] == "noul"
+    assert "criteria" not in questions["architecture"]
+
+    with_criteria = rubric_noul_questions(_mini_rubric(), include_criteria=True)
+    assert set(with_criteria["architecture"]["criteria"]) == {"true", "false"}
+
+    override_rubric = _mini_rubric()
+    override_rubric["dimensions"][0]["params"] = {
+        "criteria": {"true": "Custom pass rule", "false": "Custom fail rule"}
+    }
+    overridden = rubric_noul_questions(override_rubric, include_criteria=True)
+    assert overridden["architecture"]["criteria"] == {
+        "true": "Custom pass rule",
+        "false": "Custom fail rule",
+    }
     with pytest.raises(DecisionAdapterError, match="zero dimensions"):
         rubric_noul_questions({"dimensions": []})
 
@@ -202,6 +216,7 @@ def test_jev_http_adapter_contract(monkeypatch: pytest.MonkeyPatch) -> None:
     default_adapter = JevHttpAdapter()
     assert default_adapter.endpoint == "https://opencode.ai/inference/systemone/v1/systemone"
     assert default_adapter.model == "jev-1.13-free"
+    assert default_adapter.pass_threshold == 0.6
     with pytest.raises(DecisionAdapterError, match="JEV_API_KEY or OPENCODE_API_KEY"):
         default_adapter.decide("hello", rubric)
 
@@ -209,7 +224,7 @@ def test_jev_http_adapter_contract(monkeypatch: pytest.MonkeyPatch) -> None:
         lambda _p, _h, _b: {
             "answers": {
                 "architecture": {"type": "noul", "noul": 0.88},
-                "clarity": {"type": "noul", "noul": 0.91},
+                "clarity": {"type": "noul", "noul": 0.55},
             }
         }
     )
@@ -224,13 +239,14 @@ def test_jev_http_adapter_contract(monkeypatch: pytest.MonkeyPatch) -> None:
         result = adapter.decide(f"clean slice token={secret}", rubric)
         assert result.provider == "jev"
         assert result.model == "jev-1.13-free"
-        assert result.labels == {"architecture": "pass", "clarity": "pass"}
-        assert result.confidences == {"architecture": 0.88, "clarity": 0.91}
+        assert result.labels == {"architecture": "pass", "clarity": "fail"}
+        assert result.confidences == {"architecture": 0.88, "clarity": 0.55}
         path, headers, body = seen[0]
         assert path == "/inference/systemone/v1/systemone"
         assert headers.get("authorization") == f"Bearer {mock_token}"
         assert headers.get("user-agent") == "tempo-saci/0.1"
         assert "state" in body and "input" not in body
+        assert set(body["questions"]["architecture"]["criteria"]) == {"true", "false"}
         assert secret not in body["state"]
         assert "[REDACTED_" in body["state"]
     finally:
