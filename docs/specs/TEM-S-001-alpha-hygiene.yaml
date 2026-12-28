@@ -1,0 +1,45 @@
+schema_version: spec/1
+id: TEM-S-001
+repo: tempo
+milestone: TEM-M-ALPHA
+title: Alpha Hygiene & Portable Medallion Root
+why: Stop tracking probe artifacts inside git, remove hardcoded local home path from medallion.py, and confirm ruff and pytest pass cleanly ahead of v0.1.
+delivery: draft
+risk_class: low
+owner_only: false
+depends_on: []
+in_scope:
+  - Add .gitignore ignoring .storage/, .venv/, caches, and build artifacts
+  - Untrack .storage/judge/eval_probe.json via git rm --cached
+  - Replace hardcoded DEFAULT_CORPUS_ROOT in src/tempo_data/medallion.py with TEMPO_CORPUS_ROOT env fallback
+  - Verify uv run ruff format, ruff check, and pytest pass cleanly
+out_of_scope:
+  - ML training, Laya classifiers, or RAG (v0.4)
+  - Deleting runtime-referenced local schemas/*.json
+anchors:
+  - path: .gitignore
+    symbol: ignore_rules
+    kind: file_new
+  - path: src/tempo_data/medallion.py
+    symbol: DEFAULT_CORPUS_ROOT
+    kind: const
+verify_layers:
+  - unit
+  - security
+  - ci
+acs:
+  - id: AC-1
+    layer: security
+    statement: Zero .storage files remain tracked and medallion.py has no hardcoded home path
+    oracle: git ls-files .storage is empty and grep finds zero home path literals in medallion.py
+    recipe: git ls-files .storage && check src/tempo_data/medallion.py
+    threshold: "== 0"
+  - id: AC-2
+    layer: unit
+    statement: ruff format, ruff check, and pytest pass cleanly
+    oracle: exit code 0 across ruff and pytest
+    recipe: uv run ruff format --check . && uv run ruff check . && uv run pytest -q
+    threshold: "100% pass"
+tasks:
+  - TEM-T-001-01
+updated: "2026-12-28"

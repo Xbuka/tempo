@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -23,7 +24,7 @@ from tempo_data.connectors import (
 )
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_CORPUS_ROOT = Path("/Users/shibuka/orca/workspaces/alti/grouper")
+DEFAULT_CORPUS_ROOT = Path(os.environ.get("TEMPO_CORPUS_ROOT", str(_REPO_ROOT / ".storage/corpus")))
 DEFAULT_OPENCODE_DB = Path.home() / ".local/share/opencode/opencode.db"
 DEFAULT_CLAUDE_PROJECTS = Path.home() / ".claude/projects"
 DEFAULT_AGY_BRAIN = Path.home() / ".gemini/antigravity-cli/brain"

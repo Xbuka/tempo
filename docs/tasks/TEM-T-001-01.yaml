@@ -1,0 +1,29 @@
+schema_version: task/1
+id: TEM-T-001-01
+spec: TEM-S-001
+milestone: TEM-M-ALPHA
+repo: tempo
+title: Add .gitignore, Untrack .storage & Remove Hardcoded Corpus Root
+objective: Ignore runtime directories, untrack .storage/judge/eval_probe.json, replace hardcoded DEFAULT_CORPUS_ROOT with TEMPO_CORPUS_ROOT env fallback, and verify ruff and pytest pass.
+executor_hint: local
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: .gitignore
+    symbol: ignore_rules
+    kind: file_new
+  - path: src/tempo_data/medallion.py
+    symbol: DEFAULT_CORPUS_ROOT
+    kind: const
+touch:
+  - .gitignore
+  - src/tempo_data/medallion.py
+tests_frozen: []
+verify_commands:
+  - uv run ruff format --check .
+  - uv run ruff check .
+  - uv run pytest -q
+done_when: git ls-files .storage is empty, medallion.py has no hardcoded home path, and ruff/pytest exit 0.
+max_diff_lines: 60
+updated: "2026-12-28"

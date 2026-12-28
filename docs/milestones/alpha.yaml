@@ -1,0 +1,44 @@
+schema_version: milestone/1
+id: TEM-M-ALPHA
+version: alpha
+kind: capacity
+repo: tempo
+scope: repo
+parent_milestone: QUI-M-ALPHA
+title: Clean Sole-Python Baseline (mefisto, saci, palavras)
+objective: Add .gitignore, untrack .storage/judge/eval_probe.json, remove hardcoded home path from medallion.py, and confirm ruff and pytest pass cleanly ahead of v0.1.
+depends_on: []
+in_scope:
+  - Add .gitignore ignoring .storage/, .venv/, caches, and build artifacts
+  - Untrack .storage/judge/eval_probe.json via git rm --cached
+  - Replace hardcoded DEFAULT_CORPUS_ROOT local path in medallion.py with TEMPO_CORPUS_ROOT env fallback
+  - Verify uv run ruff format/check and pytest pass cleanly
+out_of_scope:
+  - Training Laya or classifiers (v0.4)
+  - Deleting runtime-referenced local schemas/*.json before beta deduplication
+  - Adding benchmark arena logic (lives in paje)
+exit_criteria:
+  - id: EC-1
+    statement: Zero .storage files are tracked in git and DEFAULT_CORPUS_ROOT contains no hardcoded home path
+    metric: tracked_storage_and_hardcoded_root
+    threshold: "== 0"
+    proof: git ls-files .storage empty plus grep check on src/tempo_data/medallion.py
+  - id: EC-2
+    statement: Python lint, format, and test suites pass cleanly
+    metric: python_suite_pass_rate
+    threshold: "100%"
+    proof: uv run ruff format --check, ruff check, and pytest -q
+nfr_tradeoffs:
+  improves:
+    - Clean repo hygiene and portable path handling across the sole Python repo
+  degrades:
+    - No new ML or Judge features until v0.1 receives real alpha run_records
+  mitigation: Preserve working verifiers and ETL code ready for v0.1.
+specs:
+  - TEM-S-001
+  - TEM-S-002
+status: active
+related:
+  - docs/intent.md
+  - docs/vision/VISION.md
+updated: "2026-12-28"
