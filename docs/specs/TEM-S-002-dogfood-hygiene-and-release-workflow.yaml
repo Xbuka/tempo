@@ -5,7 +5,7 @@ app: data
 milestone: TEM-M-ALPHA
 title: Dogfood Hygiene, Untrack Bytecode & Release Workflow
 why: Remove pre-existing tracked __pycache__ bytecode files and local home path test fixtures uncovered during alpha dogfood, and add gitleaks config plus tag-triggered wheel release workflow.
-delivery: draft
+delivery: verified
 risk_class: low
 owner_only: false
 depends_on:

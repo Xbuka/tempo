@@ -4,7 +4,7 @@ repo: tempo
 milestone: TEM-M-ALPHA
 title: Alpha Hygiene & Portable Medallion Root
 why: Stop tracking probe artifacts inside git, remove hardcoded local home path from medallion.py, and confirm ruff and pytest pass cleanly ahead of v0.1.
-delivery: draft
+delivery: verified
 risk_class: low
 owner_only: false
 depends_on: []
