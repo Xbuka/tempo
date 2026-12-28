@@ -13,6 +13,8 @@ depends_on:
 in_scope:
   - Canonical qualitative rubric evals/saci/rubric.json
   - Sanitized 24-case starter gold set evals/saci/gold.jsonl
+  - Single-page human-readable evals/saci/GOLD_REVIEW.md review sheet (--render-review)
+  - Pure-stdlib Gemini Decisions API adapter (gemini_decisions.py, noul, zero SDK)
   - judge_calibration/1 emission and fail-closed exit code in judge_eval.py
   - Fail-closed advisory gating guard in judge.py and judge_cascade.py
 out_of_scope:
@@ -29,6 +31,12 @@ anchors:
     kind: function
   - path: src/tempo_data/judge_cascade.py
     symbol: effective_system2_enforcement
+    kind: function
+  - path: src/tempo_data/gemini_decisions.py
+    symbol: call_gemini_decisions
+    kind: function
+  - path: src/tempo_data/judge_eval.py
+    symbol: render_gold_review_markdown
     kind: function
 verify_layers:
   - unit
@@ -47,6 +55,12 @@ acs:
     statement: Missing, mismatched rubric_sha, or unsigned calibration forces advisory enforcement
     oracle: pytest verifies resolve_effective_enforcement returns advisory on every invalid case
     recipe: uv run pytest -q tests/test_judge_eval.py tests/test_judge.py
+    threshold: "100% pass"
+  - id: AC-3
+    layer: contract
+    statement: Gemini Decisions API adapter redacts input, uses x-goog-api-key, fails closed without key, and GOLD_REVIEW.md matches committed single-page sheet
+    oracle: offline and local mock HTTP contract tests pass
+    recipe: uv run pytest -q tests/test_gemini_decisions.py
     threshold: "100% pass"
 tasks:
   - TEM-T-008-01

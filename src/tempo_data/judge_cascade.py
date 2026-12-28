@@ -239,7 +239,14 @@ def _headers(jev: dict[str, Any], endpoint: str) -> dict[str, str]:
     env_name = jev.get("api_key_env")
     key = os.environ.get(str(env_name), "") if isinstance(env_name, str) and env_name else ""
     if key and not _loopback(endpoint):
-        headers["Authorization"] = f"Bearer {key}"
+        host = (urllib.parse.urlparse(endpoint).hostname or "").lower()
+        if (
+            host == "generativelanguage.googleapis.com"
+            or jev.get("auth_header") == "x-goog-api-key"
+        ):
+            headers["x-goog-api-key"] = key
+        else:
+            headers["Authorization"] = f"Bearer {key}"
     return headers
 
 

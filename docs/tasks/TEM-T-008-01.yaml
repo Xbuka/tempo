@@ -9,6 +9,7 @@ executor_hint: claude
 acs:
   - AC-1
   - AC-2
+  - AC-3
 anchors:
   - path: src/tempo_data/judge_eval.py
     symbol: build_calibration_report
@@ -19,12 +20,15 @@ anchors:
 touch:
   - evals/saci/rubric.json
   - evals/saci/gold.jsonl
+  - evals/saci/GOLD_REVIEW.md
   - schemas/judge_calibration.schema.json
   - schemas/rule_scores.schema.json
+  - src/tempo_data/gemini_decisions.py
   - src/tempo_data/judge_eval.py
   - src/tempo_data/judge.py
   - src/tempo_data/judge_cascade.py
   - tests/test_judge_eval.py
+  - tests/test_gemini_decisions.py
 tests_frozen: []
 verify_commands:
   - uv run ruff format --check .
