@@ -148,17 +148,39 @@ def test_obs_trunc_enforces_ceiling() -> None:
         evidence.render_trajectory(spans, obs_trunc=10_000)
 
 
-def test_assert_no_protected_paths_blocks_bronze() -> None:
+def test_assert_no_protected_paths_blocks_bronze(monkeypatch) -> None:
+    monkeypatch.setenv("TEMPO_PROTECTED_PATHS", "/srv/bronze/corpus:/srv/bronze/archive")
     for bad in (
-        "/Users/shibuka/orca/workspaces/alti/grouper/gold/x.parquet",
-        "/Users/shibuka/Projetos/alti/data",
-        "sqlite:/Users/x/.local/share/opencode/opencode.db",
+        "/srv/bronze/corpus/gold/x.parquet",
+        "/srv/bronze/archive/data",
+        "sqlite:/var/local/share/opencode/opencode.db",
         "~/.claude/projects/foo/session.jsonl",
-        "/home/u/.gemini/antigravity-cli/brain/brain.jsonl",
+        "~/.gemini/antigravity-cli/brain/brain.jsonl",
         "/root/.pi/agent/sessions/s.json",
     ):
         with pytest.raises(ValueError, match="protected path"):
             evidence.assert_no_protected_paths(bad)
+
+
+def test_env_and_dot_harness_protected_paths(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("TEMPO_PROTECTED_PATHS", "/srv/bronze/a, /srv/bronze/b:/srv/bronze/a")
+    dot_harness = tmp_path / ".harness"
+    dot_harness.mkdir()
+    (dot_harness / "config.yaml").write_text(
+        "version: 1\nprotected_paths:\n  - /srv/bronze/dot\n  - opencode.db\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "harness.yaml").write_text(
+        "version: 1\nprotected_paths:\n  - /srv/bronze/legacy\n  - /srv/bronze/dot\n",
+        encoding="utf-8",
+    )
+    roots = evidence.configured_protected_paths(tmp_path)
+    assert roots[:4] == list(evidence.DEFAULT_PROTECTED_PATHS)
+    for expected in ("/srv/bronze/a", "/srv/bronze/b", "/srv/bronze/dot", "/srv/bronze/legacy"):
+        assert expected in roots
+    assert roots.count("opencode.db") == 1
+    assert roots.count("/srv/bronze/a") == 1
+    assert roots.count("/srv/bronze/dot") == 1
 
 
 def test_assert_no_protected_paths_blocks_sandbox_auth() -> None:

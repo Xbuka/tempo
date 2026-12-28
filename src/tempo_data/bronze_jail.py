@@ -66,7 +66,7 @@ def jail_roots(cfg: BronzeConfig) -> list[Path]:
                 add(common)
 
     harness_paths = evidence._harness_protected_paths(cfg.alti_repo_dir)
-    for entry in (*evidence.DEFAULT_PROTECTED_PATHS, *harness_paths):
+    for entry in evidence.configured_protected_paths(cfg.alti_repo_dir):
         if Path(entry).is_absolute():
             add(entry)
     for entry in harness_paths:

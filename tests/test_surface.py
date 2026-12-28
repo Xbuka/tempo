@@ -437,9 +437,10 @@ def test_project_skill_raw_secret_rejected(secret: str) -> None:
 
 @pytest.mark.parametrize(
     "protected",
-    ["opencode.db", "/Users/shibuka/Projetos/alti", "/Users/shibuka/orca/workspaces/alti/grouper"],
+    ["opencode.db", "/srv/bronze/corpus", "/srv/bronze/archive/grouper"],
 )
-def test_project_skill_protected_paths_rejected(protected: str) -> None:
+def test_project_skill_protected_paths_rejected(monkeypatch, protected: str) -> None:
+    monkeypatch.setenv("TEMPO_PROTECTED_PATHS", "/srv/bronze/corpus:/srv/bronze/archive/grouper")
     tree = {PROJECT_SKILL: VALID_PROJECT_SKILL_TEXT + "Read " + protected + " here.\n"}
     violations = surface.validate_tree("project_skills", tree)
     assert any("protected path leaked" in v for v in violations), violations

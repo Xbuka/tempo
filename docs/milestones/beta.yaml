@@ -1,0 +1,43 @@
+schema_version: milestone/1
+id: TEM-M-BETA
+version: beta
+kind: capacity
+repo: tempo
+scope: repo
+parent_milestone: LAG-M-BETA
+title: Env-Driven Bronze Protected Paths & Portable Guards
+objective: Remove hardcoded legacy local home paths from evidence.py and its Bronze-guard tests by introducing TEMPO_PROTECTED_PATHS and .harness/config.yaml loading without weakening Bronze RO protection.
+depends_on:
+  - TEM-M-ALPHA
+in_scope:
+  - Add TEMPO_PROTECTED_PATHS env parsing and .harness/config.yaml loading in evidence.py
+  - Wire configured_protected_paths into bronze_jail.py so env-configured Bronze roots are jailed
+  - Migrate Bronze-guard tests to TEMPO_PROTECTED_PATHS without weakening protection
+  - Add repo-tailored .github/copilot-instructions.md aligned with lago REVIEW.md
+out_of_scope:
+  - Full Medallion ETL expansion or measured Judge calibration (starts in v0.1)
+  - Deleting runtime-referenced local schemas/*.json (tracked separately)
+exit_criteria:
+  - id: EC-1
+    statement: Zero legacy hardcoded home paths remain in tempo evidence.py or Bronze-guard tests
+    metric: legacy_home_path_count
+    threshold: "== 0"
+    proof: repo grep plus green ruff and pytest suites
+  - id: EC-2
+    statement: Bronze RO guards enforce universal defaults, TEMPO_PROTECTED_PATHS, and harness configs
+    metric: bronze_guard_test_pass
+    threshold: "100%"
+    proof: pytest tests/test_evidence.py tests/test_skills_mcp.py tests/test_surface.py tests/test_bronze_jail.py
+nfr_tradeoffs:
+  improves:
+    - Portability across machines and CI runners without weakening Bronze RO invariants
+  degrades:
+    - Callers with custom local Bronze roots must configure TEMPO_PROTECTED_PATHS or harness config
+  mitigation: Keep universal Bronze markers always active in DEFAULT_PROTECTED_PATHS.
+specs:
+  - TEM-S-003
+status: done
+related:
+  - docs/intent.md
+  - docs/vision/VISION.md
+updated: "2026-12-28"

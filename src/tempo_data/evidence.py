@@ -10,6 +10,7 @@ from __future__ import annotations
 import difflib
 import hashlib
 import json
+import os
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,9 +27,9 @@ DEFAULT_OBS_TRUNC = 50_000
 MIN_OBS_TRUNC = 10_000
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
+PROTECTED_PATHS_ENV_VAR = "TEMPO_PROTECTED_PATHS"
+
 DEFAULT_PROTECTED_PATHS = (
-    "/Users/shibuka/orca/workspaces/alti/grouper",
-    "/Users/shibuka/Projetos/alti",
     "opencode.db",
     ".claude/projects",
     ".gemini/antigravity-cli/brain",
@@ -46,24 +47,58 @@ _SANDBOX_AUTH_MARKERS = (
 )
 
 
+def _dedupe(items: Iterable[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        cleaned = str(item).strip()
+        if cleaned and cleaned not in seen:
+            seen.add(cleaned)
+            out.append(cleaned)
+    return out
+
+
+def env_protected_paths(environ: Mapping[str, str] | None = None) -> list[str]:
+    """Read extra protected Bronze roots from ``TEMPO_PROTECTED_PATHS``."""
+    raw = (os.environ if environ is None else environ).get(PROTECTED_PATHS_ENV_VAR, "")
+    if not raw:
+        return []
+    parts: list[str] = []
+    for chunk in raw.replace("\n", os.pathsep).replace(",", os.pathsep).split(os.pathsep):
+        parts.append(chunk)
+    return _dedupe(parts)
+
+
 def _harness_protected_paths(repo_root: str | Path) -> list[str]:
-    cfg = Path(repo_root) / "harness.yaml"
-    if not cfg.is_file():
-        return []
-    try:
-        data = _parse_yaml(cfg.read_text(encoding="utf-8"))
-    except (ValueError, TypeError):
-        return []
-    if not isinstance(data, dict):
-        return []
-    values = data.get("protected_paths")
-    if not isinstance(values, list):
-        return []
-    return [str(v) for v in values if isinstance(v, str) and v]
+    root = Path(repo_root)
+    collected: list[str] = []
+    for cfg in (root / ".harness" / "config.yaml", root / "harness.yaml"):
+        if not cfg.is_file():
+            continue
+        try:
+            data = _parse_yaml(cfg.read_text(encoding="utf-8"))
+        except (ValueError, TypeError):
+            continue
+        if not isinstance(data, dict):
+            continue
+        values = data.get("protected_paths")
+        if not isinstance(values, list):
+            continue
+        collected.extend(str(v) for v in values if isinstance(v, str) and v)
+    return _dedupe(collected)
+
+
+def configured_protected_paths(
+    repo_root: str | Path | None = None,
+    environ: Mapping[str, str] | None = None,
+) -> list[str]:
+    """Return deduplicated union of default, env-driven, and harness protected paths."""
+    harness = _harness_protected_paths(repo_root) if repo_root is not None else []
+    return _dedupe([*DEFAULT_PROTECTED_PATHS, *env_protected_paths(environ), *harness])
 
 
 def _protected_roots(repo_root: str | Path) -> list[str]:
-    return [*DEFAULT_PROTECTED_PATHS, *_harness_protected_paths(repo_root)]
+    return configured_protected_paths(repo_root)
 
 
 def _iter_strings(value: Any) -> Iterable[str]:
@@ -88,7 +123,7 @@ def assert_no_protected_paths(
     ``paths_or_text`` may be a single string, a path-like object, or a nested
     JSON-like structure (all strings are inspected).
     """
-    roots = list(protected_paths) if protected_paths is not None else list(DEFAULT_PROTECTED_PATHS)
+    roots = list(protected_paths) if protected_paths is not None else configured_protected_paths()
     for text in _iter_strings(paths_or_text):
         for root in roots:
             root_s = str(root)

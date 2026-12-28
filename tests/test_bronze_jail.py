@@ -245,6 +245,16 @@ def test_ac1_jail_roots_collects_all_sources(tmp_path: Path) -> None:
     assert Path(os.path.realpath(common)) not in jail_roots(_cfg(tmp_path, alti_repo_dir=wt_repo))
 
 
+def test_ac1_jail_roots_includes_env_protected_paths(tmp_path: Path, monkeypatch) -> None:
+    env_bronze = tmp_path / "env-bronze"
+    env_bronze.mkdir()
+    monkeypatch.setenv("TEMPO_PROTECTED_PATHS", str(env_bronze))
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    roots = jail_roots(_cfg(tmp_path, alti_repo_dir=repo))
+    assert Path(os.path.realpath(env_bronze)) in roots
+
+
 # SPEC-H12:AC-1
 def test_ac1_jail_roots_rejects_escaping_relative_entries(tmp_path: Path) -> None:
     repo = tmp_path / "repo"

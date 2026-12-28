@@ -201,8 +201,11 @@ def test_raw_secrets_rejected_on_read(tmp_path: Path, secret: str) -> None:
         m.load(root, "my-skill")
 
 
-@pytest.mark.parametrize("protected", ["opencode.db", "/Users/shibuka/Projetos/alti"])
-def test_protected_paths_rejected_in_skill_and_jit(tmp_path: Path, protected: str) -> None:
+@pytest.mark.parametrize("protected", ["opencode.db", "/srv/bronze/corpus"])
+def test_protected_paths_rejected_in_skill_and_jit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, protected: str
+) -> None:
+    monkeypatch.setenv("TEMPO_PROTECTED_PATHS", "/srv/bronze/corpus")
     root = _repo(tmp_path, "protected-" + protected[:4].replace("/", "x"))
     _skill(root, "my-skill", SKILL + f"Read {protected} here.\n")
     with pytest.raises(ValueError, match="protected path"):
