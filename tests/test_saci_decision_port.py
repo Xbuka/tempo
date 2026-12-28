@@ -122,6 +122,16 @@ def test_central_sanitize_input_and_noul_questions() -> None:
 
 
 def test_parse_calibrated_response_variants_and_fail_closed() -> None:
+    noul_body = {
+        "answers": {
+            "architecture": {"type": "noul", "noul": 0.7},
+            "clarity": {"type": "noul", "noul": 0.38},
+        }
+    }
+    labels0, confs0 = parse_calibrated_response(noul_body, ["architecture", "clarity"])
+    assert labels0 == {"architecture": "pass", "clarity": "fail"}
+    assert confs0 == {"architecture": 0.7, "clarity": 0.38}
+
     dict_body = {
         "answers": {
             "architecture": {"probability": 0.92},
@@ -188,30 +198,41 @@ def test_jev_http_adapter_contract(monkeypatch: pytest.MonkeyPatch) -> None:
     rubric = _mini_rubric()
     monkeypatch.delenv("JEV_ENDPOINT", raising=False)
     monkeypatch.delenv("JEV_API_KEY", raising=False)
-    with pytest.raises(DecisionAdapterError, match="JEV_ENDPOINT"):
-        JevHttpAdapter().decide("hello", rubric)
-    with pytest.raises(DecisionAdapterError, match="JEV_API_KEY"):
-        JevHttpAdapter(endpoint="https://jev.example.com/v1/eval").decide("hello", rubric)
+    monkeypatch.delenv("OPENCODE_API_KEY", raising=False)
+    default_adapter = JevHttpAdapter()
+    assert default_adapter.endpoint == "https://opencode.ai/inference/systemone/v1/systemone"
+    assert default_adapter.model == "jev-1.13-free"
+    with pytest.raises(DecisionAdapterError, match="JEV_API_KEY or OPENCODE_API_KEY"):
+        default_adapter.decide("hello", rubric)
 
     server, port, seen = _start_mock_server(
         lambda _p, _h, _b: {
-            "results": [
-                {"id": "architecture", "probability": 0.88},
-                {"id": "clarity", "probability": 0.91},
-            ]
+            "answers": {
+                "architecture": {"type": "noul", "noul": 0.88},
+                "clarity": {"type": "noul", "noul": 0.91},
+            }
         }
     )
     try:
         mock_token = "jev-" + "tok-" + "abc"
+        secret = "sk-" + "jev-" + "1234567890abcdef"
+        monkeypatch.setenv("OPENCODE_API_KEY", mock_token)
         adapter = build_decision_adapter(
             "jev",
-            endpoint=f"http://127.0.0.1:{port}/v1/eval",
-            api_key=mock_token,
+            endpoint=f"http://127.0.0.1:{port}/inference/systemone/v1/systemone",
         )
-        result = adapter.decide("clean slice", rubric)
+        result = adapter.decide(f"clean slice token={secret}", rubric)
         assert result.provider == "jev"
+        assert result.model == "jev-1.13-free"
         assert result.labels == {"architecture": "pass", "clarity": "pass"}
-        assert seen[0][1].get("authorization") == f"Bearer {mock_token}"
+        assert result.confidences == {"architecture": 0.88, "clarity": 0.91}
+        path, headers, body = seen[0]
+        assert path == "/inference/systemone/v1/systemone"
+        assert headers.get("authorization") == f"Bearer {mock_token}"
+        assert headers.get("user-agent") == "tempo-saci/0.1"
+        assert "state" in body and "input" not in body
+        assert secret not in body["state"]
+        assert "[REDACTED_" in body["state"]
     finally:
         server.shutdown()
         server.server_close()

@@ -25,10 +25,11 @@ def _is_loopback(endpoint: str) -> bool:
 
 
 class JevHttpAdapter:
-    """``DecisionPort`` for JEV / Clef calibrated ``noul`` HTTP endpoints."""
+    """``DecisionPort`` for OpenCode Console System One / JEV calibrated HTTP endpoints."""
 
     provider: str = "jev"
-    DEFAULT_MODEL: str = "jev-default"
+    DEFAULT_ENDPOINT: str = "https://opencode.ai/inference/systemone/v1/systemone"
+    DEFAULT_MODEL: str = "jev-1.13-free"
 
     def __init__(
         self,
@@ -39,9 +40,10 @@ class JevHttpAdapter:
         timeout_s: float = 15.0,
         pass_threshold: float = 0.5,
     ) -> None:
+        explicit_endpoint = (endpoint or "").strip()
         resolved_endpoint = (
-            endpoint if endpoint is not None else os.environ.get("JEV_ENDPOINT", "")
-        ).strip()
+            explicit_endpoint or os.environ.get("JEV_ENDPOINT", "").strip() or self.DEFAULT_ENDPOINT
+        )
         self.model = model
         self.endpoint = resolved_endpoint
         self._api_key = api_key
@@ -49,7 +51,10 @@ class JevHttpAdapter:
         self.pass_threshold = pass_threshold
 
     def build_headers(self, endpoint: str, key: str) -> dict[str, str]:
-        headers = {"Content-Type": "application/json"}
+        headers = {
+            "Content-Type": "application/json",
+            "User-Agent": "tempo-saci/0.1",
+        }
         if not key:
             return headers
         host = (urllib.parse.urlparse(endpoint).hostname or "").lower()
@@ -60,17 +65,20 @@ class JevHttpAdapter:
         return headers
 
     def decide(self, input_text: str, rubric: dict[str, Any]) -> DecisionResult:
-        if not self.endpoint:
-            raise DecisionAdapterError(
-                "JEV_ENDPOINT or --provider-endpoint is required for provider 'jev'"
+        if self._api_key is not None:
+            key = self._api_key.strip()
+        else:
+            key = (
+                os.environ.get("JEV_API_KEY", "").strip()
+                or os.environ.get("OPENCODE_API_KEY", "").strip()
             )
-        raw_key = self._api_key if self._api_key is not None else os.environ.get("JEV_API_KEY", "")
-        key = raw_key.strip()
         if not key and not _is_loopback(self.endpoint):
-            raise DecisionAdapterError("JEV_API_KEY is required for non-loopback provider 'jev'")
+            raise DecisionAdapterError(
+                "JEV_API_KEY or OPENCODE_API_KEY is required for non-loopback provider 'jev'"
+            )
         payload = {
             "model": self.model,
-            "input": sanitize_input(input_text),
+            "state": sanitize_input(input_text),
             "questions": rubric_noul_questions(rubric),
         }
         dim_ids = [str(dim["id"]) for dim in rubric["dimensions"]]

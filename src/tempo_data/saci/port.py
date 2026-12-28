@@ -15,7 +15,7 @@ from typing import Any, Protocol, runtime_checkable
 from tempo_data.medallion import redact_text
 
 PROVIDERS: tuple[str, ...] = ("gemini-decisions", "jev", "local-engine", "command")
-_PROBABILITY_KEYS = ("probability", "yes_probability", "score", "confidence", "value")
+_PROBABILITY_KEYS = ("noul", "probability", "yes_probability", "score", "confidence", "value")
 
 
 class DecisionAdapterError(ValueError):
