@@ -1,0 +1,62 @@
+schema_version: spec/1
+id: TEM-S-003
+repo: tempo
+app: mefisto
+milestone: TEM-M-BETA
+title: Migrate DEFAULT_PROTECTED_PATHS to TEMPO_PROTECTED_PATHS Env and Harness Config
+why: Remove hardcoded legacy local home paths from src/tempo_data/evidence.py and its matching Bronze-guard tests while preserving strict Bronze RO protection across evidence scanning and Seatbelt jailing.
+delivery: verified
+risk_class: medium
+owner_only: false
+depends_on:
+  - TEM-S-002
+in_scope:
+  - Reduce DEFAULT_PROTECTED_PATHS to universal portable Bronze markers
+  - Add env_protected_paths and configured_protected_paths reading TEMPO_PROTECTED_PATHS
+  - Support both .harness/config.yaml and harness.yaml in _harness_protected_paths
+  - Update bronze_jail.py jail_roots to jail env-configured absolute Bronze roots
+  - Update test_evidence.py, test_skills_mcp.py, test_surface.py, and test_bronze_jail.py
+  - Add repo-tailored .github/copilot-instructions.md
+out_of_scope:
+  - Weakening or disabling Bronze RO protection
+  - Training classifiers or Laya models (v0.4)
+anchors:
+  - path: src/tempo_data/evidence.py
+    symbol: env_protected_paths
+    kind: function
+  - path: src/tempo_data/evidence.py
+    symbol: configured_protected_paths
+    kind: function
+  - path: src/tempo_data/evidence.py
+    symbol: assert_no_protected_paths
+    kind: function
+  - path: src/tempo_data/bronze_jail.py
+    symbol: jail_roots
+    kind: function
+verify_layers:
+  - unit
+  - contract
+  - security
+  - schema
+acs:
+  - id: AC-1
+    layer: unit
+    statement: configured_protected_paths unions universal defaults, TEMPO_PROTECTED_PATHS, .harness/config.yaml, and harness.yaml with deduplication
+    oracle: pytest passes test_env_and_dot_harness_protected_paths and test_assert_no_protected_paths_blocks_bronze
+    recipe: uv run pytest -q tests/test_evidence.py
+    threshold: "100% pass"
+  - id: AC-2
+    layer: contract
+    statement: skills_mcp, surface, and bronze_jail reject or jail env-configured Bronze roots without weakening universal guards
+    oracle: pytest passes all Bronze-guard suites
+    recipe: uv run pytest -q tests/test_skills_mcp.py tests/test_surface.py tests/test_bronze_jail.py
+    threshold: "100% pass"
+  - id: AC-3
+    layer: security
+    statement: Zero legacy hardcoded alti home-path literals remain in src/ or tests/ and gitleaks finds zero leaks
+    oracle: grep returns 0 hits and gitleaks exits 0
+    recipe: gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+    threshold: "0 leaks"
+tasks:
+  - TEM-T-003-01
+updated: "2026-12-28"

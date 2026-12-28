@@ -1,0 +1,39 @@
+schema_version: task/1
+id: TEM-T-003-01
+spec: TEM-S-003
+milestone: TEM-M-BETA
+repo: tempo
+title: Implement TEMPO_PROTECTED_PATHS env/config loading and migrate Bronze-guard tests
+objective: Replace hardcoded local home paths in evidence.py with TEMPO_PROTECTED_PATHS and .harness/config.yaml loading, wire configured_protected_paths into bronze_jail.py, migrate Bronze-guard tests, and add copilot-instructions.md.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+  - AC-3
+anchors:
+  - path: src/tempo_data/evidence.py
+    symbol: configured_protected_paths
+    kind: function
+  - path: src/tempo_data/bronze_jail.py
+    symbol: jail_roots
+    kind: function
+touch:
+  - .github/copilot-instructions.md
+  - docs/milestones/beta.yaml
+  - docs/specs/TEM-S-003-env-driven-protected-paths.yaml
+  - docs/tasks/TEM-T-003-01.yaml
+  - src/tempo_data/evidence.py
+  - src/tempo_data/bronze_jail.py
+  - tests/test_evidence.py
+  - tests/test_skills_mcp.py
+  - tests/test_surface.py
+  - tests/test_bronze_jail.py
+tests_frozen: []
+verify_commands:
+  - uv run ruff format --check .
+  - uv run ruff check .
+  - uv run pytest -q
+  - gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+done_when: ruff and pytest pass cleanly, zero legacy alti home paths remain in src/ and tests/, Bronze RO protection stays intact, and gitleaks reports zero leaks.
+max_diff_lines: 350
+updated: "2026-12-28"
