@@ -1,0 +1,24 @@
+schema_version: task/1
+id: TEM-T-006-01
+spec: TEM-S-006
+milestone: TEM-M-V0.1
+repo: tempo
+title: Implement GitPrMetricsPort and tempo-git-pr-metrics CLI
+objective: Add git_pr_metrics.py with offline fixture and local git/gh adapters plus Parquet export.
+executor_hint: claude
+acs:
+  - AC-1
+anchors:
+  - path: src/tempo_data/git_pr_metrics.py
+    symbol: compute_git_pr_metrics
+    kind: function
+touch:
+  - src/tempo_data/git_pr_metrics.py
+  - tests/test_git_pr_metrics.py
+  - pyproject.toml
+tests_frozen: []
+verify_commands:
+  - uv run pytest -q tests/test_git_pr_metrics.py
+done_when: Offline fixture and temp-repo tests pass and Parquet output reads back cleanly.
+max_diff_lines: 300
+updated: "2026-12-28"

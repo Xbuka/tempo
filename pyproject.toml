@@ -11,14 +11,18 @@ dependencies = [
 ]
 
 [project.scripts]
+tempo-baselines = "tempo_data.baselines:main"
 tempo-dream = "tempo_data.dream:main"
 tempo-feature-usage = "tempo_data.feature_usage:main"
+tempo-git-pr-metrics = "tempo_data.git_pr_metrics:main"
 tempo-harness2 = "tempo_data.recursion:main"
 tempo-judge = "tempo_data.judge:main"
 tempo-judge-eval = "tempo_data.judge_eval:main"
 tempo-mcp = "tempo_data.skills_mcp:main_mcp"
 tempo-medallion = "tempo_data.medallion:main"
+tempo-otlp-export = "tempo_data.otlp_export:main"
 tempo-redact = "tempo_data.redact_cli:main"
+tempo-rule-scores = "tempo_data.rule_scoring:main"
 tempo-skills = "tempo_data.skills_mcp:main_cli"
 tempo-verify-etl = "tempo_data.verify_etl:main"
 tempo-verify-ui = "tempo_data.verify_ui:main"

@@ -457,7 +457,20 @@ def _ingest_pi_sessions(
         return 0
     ingested = 0
     for fpath in sorted(pi_dir.rglob("*.jsonl")):
-        raw_text = fpath.read_text(encoding="utf-8", errors="replace")
+        try:
+            raw_text = fpath.read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            ingested += 1
+            quarantine.append(
+                _make_quarantine(
+                    f"pi:{fpath.stem}",
+                    "pi_session",
+                    EPOCH0,
+                    f"unreadable pi session file: {exc}",
+                    str(fpath.name),
+                )
+            )
+            continue
         scope_blob = f"{fpath.parent.name}\n{raw_text}"
         bot_slug = _detect_bot_slug(scope_blob)
         is_bot_session = bot_slug is not None

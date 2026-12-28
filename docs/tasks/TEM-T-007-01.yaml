@@ -1,0 +1,24 @@
+schema_version: task/1
+id: TEM-T-007-01
+spec: TEM-S-007
+milestone: TEM-M-V0.1
+repo: tempo
+title: Implement rule_scoring.py and tempo-rule-scores CLI
+objective: Join hook telemetry, feature catalog, and Gold cost into validated rule_scores/1 with immutable security floor.
+executor_hint: claude
+acs:
+  - AC-1
+anchors:
+  - path: src/tempo_data/rule_scoring.py
+    symbol: score_rules
+    kind: function
+touch:
+  - src/tempo_data/rule_scoring.py
+  - tests/test_rule_scoring.py
+  - pyproject.toml
+tests_frozen: []
+verify_commands:
+  - uv run pytest -q tests/test_rule_scoring.py
+done_when: rule_scores/1 schema validation and security immutability negative test pass.
+max_diff_lines: 250
+updated: "2026-12-28"

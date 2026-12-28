@@ -1,0 +1,39 @@
+schema_version: spec/1
+id: TEM-S-009
+repo: tempo
+app: mefisto
+milestone: TEM-M-V0.1
+title: Optional Vendor-Neutral OTLP/HTTP Export Adapter
+why: Enable optional Datadog (Student Pack), Grafana, or local collector export behind TelemetryExportPort with zero vendor SDK dependencies.
+delivery: verified
+risk_class: low
+owner_only: false
+depends_on:
+  - TEM-S-004
+in_scope:
+  - TelemetryExportPort with OfflineJsonlExporter and stdlib OtlpHttpExporter
+  - Recursive redaction before export and fail-closed missing-header check
+  - Expose tempo-otlp-export CLI
+out_of_scope:
+  - Vendor-specific SDK dependencies or live Datadog credentials
+anchors:
+  - path: src/tempo_data/otlp_export.py
+    symbol: OtlpHttpExporter
+    kind: class
+  - path: src/tempo_data/otlp_export.py
+    symbol: build_exporter
+    kind: function
+verify_layers:
+  - unit
+  - contract
+  - security
+acs:
+  - id: AC-1
+    layer: contract
+    statement: Redacted payloads post cleanly to a local mock HTTP server, missing headers fail closed, and zero vendor SDKs are added
+    oracle: pytest passes offline and mock HTTP server contract tests
+    recipe: uv run pytest -q tests/test_otlp_export.py
+    threshold: "100% pass"
+tasks:
+  - TEM-T-009-01
+updated: "2026-12-28"

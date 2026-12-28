@@ -1,0 +1,28 @@
+schema_version: task/1
+id: TEM-T-005-01
+spec: TEM-S-005
+milestone: TEM-M-V0.1
+repo: tempo
+title: Implement Western Electric control bands and tempo-baselines CLI
+objective: Add control_bands.py, baselines.py, CLI entry point, and boundary tests.
+executor_hint: claude
+acs:
+  - AC-1
+anchors:
+  - path: src/tempo_data/control_bands.py
+    symbol: evaluate_series
+    kind: function
+  - path: src/tempo_data/baselines.py
+    symbol: build_baselines_report
+    kind: function
+touch:
+  - src/tempo_data/control_bands.py
+  - src/tempo_data/baselines.py
+  - tests/test_baselines_control_bands.py
+  - pyproject.toml
+tests_frozen: []
+verify_commands:
+  - uv run pytest -q tests/test_baselines_control_bands.py
+done_when: Control-band and baseline boundary tests pass with zero secrets or home paths.
+max_diff_lines: 350
+updated: "2026-12-28"
