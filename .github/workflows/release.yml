@@ -2,21 +2,29 @@ name: Release
 
 on:
   push:
+    branches:
+      - main
+    paths:
+      - "docs/milestones/**"
     tags:
       - "v*"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.0.1-alpha)"
-        required: true
+        description: "Optional explicit tag override (e.g. v0.0.1-alpha)"
+        required: false
         type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.repository }}
+  cancel-in-progress: false
+
 jobs:
   release:
-    name: Build Wheel & Publish GitHub Release
+    name: Auto Tag, Build Wheel & Publish Release
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -24,16 +32,65 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
-          persist-credentials: false
-      - name: Setup mise
-        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-      - name: Build Python distribution and checksums
+      - name: Resolve pending milestone tags
+        id: pending
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
-          uv build --out-dir dist
-          (cd dist && sha256sum * > SHA256SUMS)
-      - name: Publish GitHub Release
+          TAGS=""
+          if [ -n "$INPUT_TAG" ]; then
+            TAGS="$INPUT_TAG"
+          elif [ "$REF_TYPE" = "tag" ]; then
+            TAGS="$REF_NAME"
+          else
+            git fetch --tags --force
+            for f in docs/milestones/*.yaml docs/milestones/*.yml; do
+              [ -f "$f" ] || continue
+              status=$(awk -F': *' '/^status:/ {print $2; exit}' "$f" | tr -d "\"' ")
+              version=$(awk -F': *' '/^version:/ {print $2; exit}' "$f" | tr -d "\"' ")
+              [ "$status" = "done" ] || continue
+              case "$version" in
+                alpha) tag="v0.0.1-alpha" ;;
+                beta)  tag="v0.0.2-beta" ;;
+                v0.1)  tag="v0.1.0" ;;
+                v0.2)  tag="v0.2.0" ;;
+                v0.3)  tag="v0.3.0" ;;
+                v0.4)  tag="v0.4.0" ;;
+                v1.0)  tag="v1.0.0" ;;
+                *) echo "Unsupported milestone version: $version" >&2; exit 1 ;;
+              esac
+              if ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+                TAGS="${TAGS}${TAGS:+ }${tag}"
+              fi
+            done
+          fi
+          echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tags: ${TAGS:-<none>}"
+      - name: Setup mise
+        if: steps.pending.outputs.tags != ''
+        uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      - name: Build release assets and publish GitHub Release(s)
+        if: steps.pending.outputs.tags != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || github.ref_name }}
+          TAGS: ${{ steps.pending.outputs.tags }}
         run: |
-          gh release create "$TAG" dist/* --generate-notes --title "tempo $TAG"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for TAG in $TAGS; do
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              echo "Release $TAG already exists; skipping."
+              continue
+            fi
+            rm -rf dist && mkdir -p dist
+            uv build --out-dir dist
+            tar -czf "dist/tempo-${TAG}-contracts.tar.gz" docs schemas mise.toml
+            (cd dist && sha256sum * > SHA256SUMS)
+            if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+              git tag -a "$TAG" -m "tempo ${TAG}"
+              git push origin "$TAG"
+            fi
+            gh release create "$TAG" dist/* --generate-notes --title "tempo ${TAG}"
+          done
