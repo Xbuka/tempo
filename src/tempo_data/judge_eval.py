@@ -437,11 +437,12 @@ def render_gold_review_markdown(
             "## Sign-Off (Closing `EC-2`)",
             "",
             "1. Confirm each expected label above (`PASS` = clean example, `FAIL` = known defect).",
-            "2. Run the calibrated predictor (Gemini Decisions API, zero output tokens billed):",
+            "2. Run a calibrated predictor via the pluggable DecisionPort "
+            "(e.g. `gemini-decisions`, `jev`, `local-engine`, or `command`):",
             "   ```bash",
             "   tempo-judge-eval --rubric evals/saci/rubric.json \\",
             "     --gold evals/saci/gold.jsonl \\",
-            "     --gemini-decisions \\",
+            "     --provider gemini-decisions \\",
             "     --human-signed-off --reviewer <owner>",
             "   ```",
             "3. `judge.py` and `judge_cascade.py` stay strictly **advisory** until "
@@ -469,7 +470,7 @@ def run_eval(
         predictor.cmd = predictor_cmd  # type: ignore[attr-defined]
     elif predictor is None and model_dims:
         raise EvalError(
-            f"dimensions {model_dims} are kind=model; pass --predictor-cmd or --gemini-decisions"
+            f"dimensions {model_dims} are kind=model; pass --provider or --predictor-cmd"
         )
     report = evaluate(rubric, gold, predictor)
     report["rubric_sha"] = rubric_sha(rubric_path)
@@ -502,19 +503,20 @@ def main(argv: list[str] | None = None) -> int:
         help="render a single-page Markdown gold-set review sheet and exit",
     )
     parser.add_argument(
-        "--gemini-decisions",
-        action="store_true",
-        help="evaluate model dims via Google AI Studio Gemini Decisions API (GEMINI_API_KEY)",
+        "--provider",
+        choices=("gemini-decisions", "jev", "local-engine", "command"),
+        default=None,
+        help="pluggable saci DecisionPort provider for model dims",
     )
     parser.add_argument(
-        "--decisions-model",
-        default="gemini-decision-2",
-        help="Gemini Decisions model name (default gemini-decision-2)",
+        "--provider-model",
+        default=None,
+        help="optional model name override for --provider",
     )
     parser.add_argument(
-        "--decisions-endpoint",
-        default="https://generativelanguage.googleapis.com/v1beta/decisions",
-        help="Gemini Decisions REST endpoint override",
+        "--provider-endpoint",
+        default=None,
+        help="optional HTTP endpoint override for --provider",
     )
     args = parser.parse_args(argv)
     if args.render_review is not None:
@@ -529,21 +531,24 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_PASS
     try:
         predictor_fn = None
-        if args.gemini_decisions:
-            from tempo_data.gemini_decisions import (
-                DecisionsError,
-                make_gemini_decisions_predictor,
+        if args.provider:
+            from tempo_data.saci import (
+                DecisionAdapterError,
+                adapter_to_predictor,
+                build_decision_adapter,
             )
 
             rubric_obj = load_rubric(args.rubric)
             try:
-                predictor_fn = make_gemini_decisions_predictor(
-                    rubric_obj,
-                    endpoint=args.decisions_endpoint,
-                    model=args.decisions_model,
+                adapter = build_decision_adapter(
+                    args.provider,
+                    model=args.provider_model,
+                    endpoint=args.provider_endpoint,
+                    command=args.predictor_cmd,
                 )
-            except DecisionsError as exc:
+            except DecisionAdapterError as exc:
                 raise EvalError(str(exc)) from exc
+            predictor_fn = adapter_to_predictor(adapter, rubric_obj)
         report = run_eval(
             args.rubric,
             args.gold,

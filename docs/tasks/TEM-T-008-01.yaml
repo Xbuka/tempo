@@ -4,7 +4,7 @@ spec: TEM-S-008
 milestone: TEM-M-V0.1
 repo: tempo
 title: Build saci rubric, 24-case gold set, calibration report & fail-closed guard
-objective: Add evals/saci rubric and sanitized 24-case gold set, emit schema-validated judge_calibration/1 in tempo-judge-eval, and enforce advisory-only gating unless calibrated and signed off.
+objective: Add evals/saci rubric and sanitized 24-case gold set, emit schema-validated judge_calibration/1 in tempo-judge-eval, isolate provider calls behind saci/DecisionPort, and enforce advisory-only gating unless calibrated and signed off.
 executor_hint: claude
 acs:
   - AC-1
@@ -14,26 +14,40 @@ anchors:
   - path: src/tempo_data/judge_eval.py
     symbol: build_calibration_report
     kind: function
+  - path: src/tempo_data/saci/port.py
+    symbol: DecisionPort
+    kind: interface
+  - path: src/tempo_data/saci/port.py
+    symbol: build_decision_adapter
+    kind: function
   - path: src/tempo_data/judge.py
     symbol: resolve_effective_enforcement
     kind: function
 touch:
+  - AGENTS.md
+  - .github/copilot-instructions.md
   - evals/saci/rubric.json
   - evals/saci/gold.jsonl
   - evals/saci/GOLD_REVIEW.md
   - schemas/judge_calibration.schema.json
   - schemas/rule_scores.schema.json
-  - src/tempo_data/gemini_decisions.py
+  - src/tempo_data/saci/__init__.py
+  - src/tempo_data/saci/port.py
+  - src/tempo_data/saci/adapters/__init__.py
+  - src/tempo_data/saci/adapters/gemini_decisions.py
+  - src/tempo_data/saci/adapters/jev_http.py
+  - src/tempo_data/saci/adapters/local_engine.py
+  - src/tempo_data/saci/adapters/command.py
   - src/tempo_data/judge_eval.py
   - src/tempo_data/judge.py
   - src/tempo_data/judge_cascade.py
   - tests/test_judge_eval.py
-  - tests/test_gemini_decisions.py
+  - tests/test_saci_decision_port.py
 tests_frozen: []
 verify_commands:
   - uv run ruff format --check .
   - uv run ruff check .
-  - uv run pytest -q tests/test_judge_eval.py tests/test_judge.py tests/test_judge_cascade.py
-done_when: Starter gold set has >= 20 sanitized cases, calibration validates against judge_calibration/1, and gating guard stays advisory fail-closed.
-max_diff_lines: 450
+  - uv run pytest -q tests/test_saci_decision_port.py tests/test_judge_eval.py tests/test_judge.py tests/test_judge_cascade.py
+done_when: Starter gold set has >= 20 sanitized cases, calibration validates against judge_calibration/1, all 4 DecisionPort adapters pass offline contract tests, and gating guard stays advisory fail-closed.
+max_diff_lines: 750
 updated: "2026-12-28"

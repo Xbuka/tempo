@@ -1,0 +1,100 @@
+"""Calibrated HTTP adapter for JEV / Clef decision endpoints (pure stdlib HTTP)."""
+
+from __future__ import annotations
+
+import json
+import os
+import urllib.parse
+import urllib.request
+from typing import Any
+
+from tempo_data.saci.port import (
+    DecisionAdapterError,
+    DecisionResult,
+    parse_calibrated_response,
+    rubric_noul_questions,
+    sanitize_input,
+)
+
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def _is_loopback(endpoint: str) -> bool:
+    host = (urllib.parse.urlparse(endpoint).hostname or "").lower()
+    return host in _LOOPBACK_HOSTS
+
+
+class JevHttpAdapter:
+    """``DecisionPort`` for JEV / Clef calibrated ``noul`` HTTP endpoints."""
+
+    provider: str = "jev"
+    DEFAULT_MODEL: str = "jev-default"
+
+    def __init__(
+        self,
+        *,
+        model: str = DEFAULT_MODEL,
+        endpoint: str | None = None,
+        api_key: str | None = None,
+        timeout_s: float = 15.0,
+        pass_threshold: float = 0.5,
+    ) -> None:
+        resolved_endpoint = (
+            endpoint if endpoint is not None else os.environ.get("JEV_ENDPOINT", "")
+        ).strip()
+        self.model = model
+        self.endpoint = resolved_endpoint
+        self._api_key = api_key
+        self.timeout_s = timeout_s
+        self.pass_threshold = pass_threshold
+
+    def build_headers(self, endpoint: str, key: str) -> dict[str, str]:
+        headers = {"Content-Type": "application/json"}
+        if not key:
+            return headers
+        host = (urllib.parse.urlparse(endpoint).hostname or "").lower()
+        if host.endswith("googleapis.com"):
+            headers["x-goog-api-key"] = key
+        else:
+            headers["Authorization"] = f"Bearer {key}"
+        return headers
+
+    def decide(self, input_text: str, rubric: dict[str, Any]) -> DecisionResult:
+        if not self.endpoint:
+            raise DecisionAdapterError(
+                "JEV_ENDPOINT or --provider-endpoint is required for provider 'jev'"
+            )
+        raw_key = self._api_key if self._api_key is not None else os.environ.get("JEV_API_KEY", "")
+        key = raw_key.strip()
+        if not key and not _is_loopback(self.endpoint):
+            raise DecisionAdapterError("JEV_API_KEY is required for non-loopback provider 'jev'")
+        payload = {
+            "model": self.model,
+            "input": sanitize_input(input_text),
+            "questions": rubric_noul_questions(rubric),
+        }
+        dim_ids = [str(dim["id"]) for dim in rubric["dimensions"]]
+        req = urllib.request.Request(
+            self.endpoint,
+            data=json.dumps(payload).encode("utf-8"),
+            headers=self.build_headers(self.endpoint, key),
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_s) as resp:
+                raw_body = resp.read().decode("utf-8")
+        except OSError as exc:
+            raise DecisionAdapterError(f"jev request failed: {type(exc).__name__}") from exc
+        try:
+            parsed = json.loads(raw_body)
+        except ValueError as exc:
+            raise DecisionAdapterError("jev returned invalid JSON") from exc
+        labels, confs = parse_calibrated_response(
+            parsed, dim_ids, pass_threshold=self.pass_threshold
+        )
+        return DecisionResult(
+            labels=labels,
+            confidences=confs,
+            provider=self.provider,
+            model=self.model,
+        )
