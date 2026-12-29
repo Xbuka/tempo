@@ -43,9 +43,14 @@
         "cached_tokens": { "type": "integer", "minimum": 0, "description": "Cached input tokens (subset of tokens_in)" },
         "reasoning_tokens": { "type": "integer", "minimum": 0, "description": "Thinking/reasoning tokens (subset of tokens_out)" },
         "usd": { "type": "number", "minimum": 0, "description": "Estimated cost in USD" },
-        "latency_s": { "type": "number", "minimum": 0, "description": "Observed acceptance or LLM call latency in seconds" }
-      }
+        "latency_s": { "type": "number", "minimum": 0, "description": "Observed acceptance or LLM call latency in seconds" },
+        "quota_units": { "type": ["number", "null"], "minimum": 0, "description": "Flat-rate subscription quota or normalized token units consumed; null when unmeasured" },
+        "quota_kind": { "type": ["string", "null"], "enum": ["subscription", "metered_usd", "local_zero", null], "description": "Cost regime of quota_units; values of different kinds must never be summed" }
+      },
+      "if": { "properties": { "quota_units": { "type": "number" } }, "required": ["quota_units"] },
+      "then": { "properties": { "quota_kind": { "type": "string" } }, "required": ["quota_kind"] }
     },
+    "owner_interventions": { "type": ["integer", "null"], "minimum": 0, "description": "Count of owner interventions (question, approval, unblock, rework) for this change; null when unmeasured" },
     "acceptance": {
       "type": "object",
       "additionalProperties": false,
