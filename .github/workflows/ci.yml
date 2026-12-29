@@ -43,3 +43,24 @@ jobs:
           install_args: gitleaks@8.28.0
       - name: Run gitleaks
         run: mise x gitleaks@8.28.0 -- gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact
+
+  schema-mirror:
+    name: schema-mirror
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout tempo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: target
+          persist-credentials: false
+      - name: Checkout canonical lago schema
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Xbuka/lago
+          ref: main
+          path: lago
+          persist-credentials: false
+          sparse-checkout: schemas
+      - name: Compare run_record mirror with canonical schema
+        run: cmp lago/schemas/run_record.schema.json target/schemas/run_record.schema.json
