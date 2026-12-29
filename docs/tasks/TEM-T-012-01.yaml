@@ -1,0 +1,26 @@
+schema_version: task/1
+id: TEM-T-012-01
+spec: TEM-S-012
+milestone: TEM-M-V0.4
+repo: tempo
+title: Implement the knowledge pack generator and verifier
+objective: Add knowledge_pack/1 generation and verification to tempo-palavras with offline tests.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: src/tempo_data/palavras/knowledge.py
+    symbol: build_pack
+    kind: function
+touch:
+  - src/tempo_data/palavras
+  - tests/test_knowledge_pack.py
+  - schemas/knowledge_pack.schema.json
+  - .github/workflows/ci.yml
+tests_frozen: []
+verify_commands:
+  - uv run pytest -q tests/test_knowledge_pack.py
+done_when: Tests pass and a pack generated from the real brain repo verifies.
+max_diff_lines: 700
+updated: "2026-12-29"
