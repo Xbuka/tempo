@@ -44,6 +44,22 @@ DEFAULT_BANDS: dict[str, Any] = {
                 "3sigma": {"action": "propose"},
             },
         },
+        {
+            "name": "owner_interventions_per_verified_change",
+            "tiers": {
+                "1sigma": {"action": "log"},
+                "2sigma": {"action": "diagnose_readonly"},
+                "3sigma": {"action": "propose"},
+            },
+        },
+        {
+            "name": "quota_per_verified_change",
+            "tiers": {
+                "1sigma": {"action": "log"},
+                "2sigma": {"action": "diagnose_readonly"},
+                "3sigma": {"action": "propose"},
+            },
+        },
     ],
 }
 
@@ -69,10 +85,13 @@ def load_bands(path: Path | None = None) -> dict[str, Any]:
 def evaluate_series(
     metric: str,
     baseline: list[float],
-    current: float,
+    current: float | None,
     policy: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Evaluate one metric value against rolling baseline using Western Electric rules.
+
+    Every configured metric is lower-is-better, so only a rise can leave the band.
+    An unmeasured ``current`` (``None``) is ``insufficient_data``, never zero.
 
     Conservative on empty/low-sample windows (``n < 2`` or ``std == 0``): returns
     ``insufficient_data`` without division-by-zero crashes.
@@ -89,10 +108,11 @@ def evaluate_series(
     }
     clean = [float(v) for v in baseline if v is not None and math.isfinite(float(v))]
     n = len(clean)
-    if n < 2 or not math.isfinite(float(current)):
+    measured = current is not None and math.isfinite(float(current))
+    if n < 2 or not measured:
         return {
             "metric": metric,
-            "current": current if math.isfinite(float(current)) else None,
+            "current": current if measured else None,
             "sample_size": n,
             "mean": round(clean[0], 6) if n == 1 else None,
             "stddev": None,
@@ -105,8 +125,9 @@ def evaluate_series(
     variance = sum((x - mean) ** 2 for x in clean) / (n - 1)
     std = math.sqrt(variance)
     if std == 0.0:
-        if current == mean:
-            tier, action, incident, z = "within_band", "log", False, 0.0
+        if current <= mean:
+            tier, action, incident = "within_band", "log", False
+            z = 0.0 if current == mean else None
         else:
             tier = "3sigma"
             action = str(tiers.get("3sigma", {}).get("action", "propose"))
@@ -123,7 +144,7 @@ def evaluate_series(
             "action": action,
             "incident_to_eval_required": incident,
         }
-    z_score = abs(float(current) - mean) / std
+    z_score = (float(current) - mean) / std
     if z_score >= 3.0:
         tier = "3sigma"
         action = str(tiers.get("3sigma", {}).get("action", "propose"))
@@ -154,7 +175,7 @@ def evaluate_series(
 
 
 def evaluate_all_bands(
-    observations: dict[str, tuple[list[float], float]],
+    observations: dict[str, tuple[list[float], float | None]],
     policy: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Evaluate all configured control-band metrics deterministically."""

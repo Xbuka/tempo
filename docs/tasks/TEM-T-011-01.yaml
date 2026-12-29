@@ -1,0 +1,26 @@
+schema_version: task/1
+id: TEM-T-011-01
+spec: TEM-S-011
+milestone: TEM-M-V0.4
+repo: tempo
+title: Enforce control bands and roll up Intent Metrics 3 and 4
+objective: Make detection directional, emit control_band_event/1 and carry the new run record fields into Gold.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: src/tempo_data/control_band_events.py
+    symbol: build_events
+    kind: function
+touch:
+  - src/tempo_data
+  - tests/test_control_band_events.py
+  - schemas/control_band_event.schema.json
+  - .github/workflows/ci.yml
+tests_frozen: []
+verify_commands:
+  - uv run pytest -q tests/test_control_band_events.py tests/test_baselines_control_bands.py
+done_when: Tests pass and tempo-baselines writes schema valid events from real Gold.
+max_diff_lines: 700
+updated: "2026-12-29"

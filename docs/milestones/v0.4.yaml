@@ -29,6 +29,7 @@ nfr_tradeoffs:
   mitigation: Fall back to cheap_frontier or the owner whenever confidence or data is insufficient.
 specs:
   - TEM-S-010
+  - TEM-S-011
 status: active
 related:
   - docs/intent.md

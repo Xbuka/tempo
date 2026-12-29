@@ -20,7 +20,8 @@ GOLD_RUN_RECORDS_SCHEMA = (
     "tokens_in BIGINT, tokens_out BIGINT, cached_tokens BIGINT, reasoning_tokens BIGINT, "
     "usd DOUBLE, latency_s DOUBLE, acceptance_command VARCHAR, acceptance_exit_code INTEGER, "
     "acceptance_sha256 VARCHAR, verdict VARCHAR, counterfactual VARCHAR, cache_mode VARCHAR, "
-    "parent_record_id VARCHAR, source_file VARCHAR"
+    "parent_record_id VARCHAR, owner_interventions BIGINT, quota_units DOUBLE, "
+    "quota_kind VARCHAR, source_file VARCHAR"
 )
 
 
@@ -49,6 +50,9 @@ class RunRecordGoldRow(BaseModel):
     counterfactual: str | None = None
     cache_mode: str | None = None
     parent_record_id: str | None = None
+    owner_interventions: int | None = Field(default=None, ge=0)
+    quota_units: float | None = Field(default=None, ge=0.0)
+    quota_kind: str | None = None
     source_file: str
 
 
@@ -137,6 +141,9 @@ def ingest_run_records(
                         if payload.get("parent_record_id") is not None
                         else None
                     ),
+                    owner_interventions=payload.get("owner_interventions"),
+                    quota_units=cost.get("quota_units"),
+                    quota_kind=cost.get("quota_kind"),
                     source_file=path.name,
                 )
             )

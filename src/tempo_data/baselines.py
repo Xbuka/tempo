@@ -10,6 +10,13 @@ from typing import Any
 
 import duckdb
 
+from tempo_data.control_band_events import (
+    build_events,
+    load_records,
+    observations_from_records,
+    rollup_intent_metrics,
+    write_events,
+)
 from tempo_data.control_bands import evaluate_all_bands, load_bands
 from tempo_data.medallion import redact_text
 
@@ -86,7 +93,8 @@ def build_baselines_report(
     *,
     bands_path: Path | None = None,
     history: dict[str, list[float]] | None = None,
-    post_deploy_5xx_rate: float = 0.0,
+    post_deploy_5xx_rate: float | None = None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """Compute north-star baselines and Western Electric control-band checks."""
     gold_dir = medallion_dir / "gold"
@@ -94,33 +102,43 @@ def build_baselines_report(
     git_metrics = _load_git_pr_metrics(gold_dir / "gold_git_pr_metrics.parquet")
     policy = load_bands(bands_path)
 
-    ci_fail_rate = (
-        git_metrics["ci_test_failure_rate"]
-        if git_metrics and git_metrics.get("ci_test_failure_rate") is not None
-        else 0.0
-    )
-    defect_rate = (
-        rr_stats["defect_recurrence_rate"]
-        if rr_stats.get("defect_recurrence_rate") is not None
-        else 0.0
-    )
-    hist = history or {}
-    observations: dict[str, tuple[list[float], float]] = {
-        "ci_test_failure_rate": (hist.get("ci_test_failure_rate", []), float(ci_fail_rate)),
-        "defect_recurrence_rate": (hist.get("defect_recurrence_rate", []), float(defect_rate)),
-        "post_deploy_5xx_rate": (
-            hist.get("post_deploy_5xx_rate", []),
-            float(post_deploy_5xx_rate),
-        ),
-    }
+    records = load_records(gold_dir / "gold_run_records.parquet")
+    now = now or datetime.now(UTC)
+    observations = observations_from_records(records, now)
+    if git_metrics and git_metrics.get("ci_test_failure_rate") is not None:
+        baseline, _ = observations["ci_test_failure_rate"]
+        observations["ci_test_failure_rate"] = (baseline, git_metrics["ci_test_failure_rate"])
+    observations["post_deploy_5xx_rate"] = ([], post_deploy_5xx_rate)
+    for name, series in (history or {}).items():
+        observations[name] = (series, observations.get(name, ([], None))[1])
     bands_eval = evaluate_all_bands(observations, policy)
     return {
         "schema_version": "baselines/1",
-        "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "north_star": rr_stats,
+        "intent_metrics": rollup_intent_metrics(records),
         "git_pr_metrics": git_metrics,
         "control_bands": bands_eval,
     }
+
+
+def _intent_lines(metrics: dict[str, Any]) -> list[str]:
+    def show(name: str, item: dict[str, Any]) -> str:
+        value = "missing" if item["value"] is None else item["value"]
+        coverage = f"{item['measured_records']}/{item['total_records']} records"
+        return f"- **`{name}`:** `{value}` ({coverage})"
+
+    lines = [
+        show(
+            "owner_interventions_per_verified_change",
+            metrics["owner_interventions_per_verified_change"],
+        )
+    ]
+    quota = metrics["quota_per_verified_change"]
+    if not quota:
+        lines.append("- **`quota_per_verified_change`:** `missing`")
+    lines += [show(f"quota_per_verified_change[{k}]", v) for k, v in sorted(quota.items())]
+    return lines
 
 
 def render_baselines_markdown(report: dict[str, Any]) -> str:
@@ -136,6 +154,7 @@ def render_baselines_markdown(report: dict[str, Any]) -> str:
         f"- **`verified_changes / USD`:** `{ns['verified_changes_per_usd']}`",
         f"- **`defect_recurrence_rate`:** `{ns['defect_recurrence_rate']}`",
         f"- **`incident_to_eval_required`:** `{cb['incident_to_eval_required']}`",
+        *_intent_lines(report["intent_metrics"]),
         "",
         "## Western Electric Control Bands",
         "",
@@ -177,6 +196,7 @@ def main(argv: list[str] | None = None) -> int:
     raw_json, _ = redact_text(json.dumps(report, indent=2) + "\n")
     (out_dir / "baselines.json").write_text(raw_json, encoding="utf-8")
     (out_dir / "baselines.md").write_text(render_baselines_markdown(report), encoding="utf-8")
+    write_events(build_events(report["control_bands"], report["generated_at"]), out_dir)
     print(raw_json.strip())
     return 0
 
