@@ -1,0 +1,46 @@
+schema_version: spec/1
+id: TEM-S-011
+repo: tempo
+app: mefisto
+milestone: TEM-M-V0.4
+title: Control Bands Enforcement and Intent Metrics Rollups
+why: A rising failure, intervention or quota rate should produce a checkable event and a regression case, and an unmeasured value should never read as zero.
+delivery: verified
+risk_class: medium
+owner_only: false
+depends_on:
+  - TEM-S-005
+in_scope:
+  - Directional Western Electric detection for five lower-is-better metrics
+  - control_band_event/1 emission with an incident queue for 3 sigma
+  - Gold columns and rollups for owner_interventions and quota per verified change
+out_of_scope:
+  - A data source for post_deploy_5xx_rate before a service is live
+  - Automatic pull requests from incidents
+anchors:
+  - path: src/tempo_data/control_band_events.py
+    symbol: build_events
+    kind: function
+  - path: src/tempo_data/control_bands.py
+    symbol: evaluate_series
+    kind: function
+verify_layers:
+  - unit
+  - contract
+  - schema
+acs:
+  - id: AC-1
+    layer: schema
+    statement: Every emitted event validates against control_band_event/1 and a 3 sigma event carries an incident id
+    oracle: offline pytest
+    recipe: uv run pytest -q tests/test_control_band_events.py
+    threshold: "100% pass"
+  - id: AC-2
+    layer: unit
+    statement: Improvements are not incidents, unmeasured metrics stay null and quota kinds are never summed
+    oracle: offline pytest
+    recipe: uv run pytest -q tests/test_control_band_events.py
+    threshold: "100% pass"
+tasks:
+  - TEM-T-011-01
+updated: "2026-12-29"
