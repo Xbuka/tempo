@@ -4,6 +4,7 @@
 [tools]
 python = "3.13"
 uv = "latest"
+gitleaks = "8.28.0"
 
 [tasks.install]
 description = "Install Python dependencies"
