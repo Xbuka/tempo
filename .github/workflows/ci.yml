@@ -68,3 +68,5 @@ jobs:
         run: cmp lago/schemas/routing_decision.schema.json target/schemas/routing_decision.schema.json
       - name: Compare control_band_event mirror with canonical schema
         run: cmp lago/schemas/control_band_event.schema.json target/schemas/control_band_event.schema.json
+      - name: Compare knowledge_pack mirror with canonical schema
+        run: cmp lago/schemas/knowledge_pack.schema.json target/schemas/knowledge_pack.schema.json

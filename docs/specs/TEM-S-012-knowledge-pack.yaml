@@ -1,0 +1,46 @@
+schema_version: spec/1
+id: TEM-S-012
+repo: tempo
+app: palavras
+milestone: TEM-M-V0.4
+title: Doc Grounded Knowledge Pack Generator
+why: Agents should retrieve from versioned documents whose origin and freshness can be checked, not from unsourced text.
+delivery: verified
+risk_class: medium
+owner_only: false
+depends_on:
+  - TEM-S-004
+in_scope:
+  - knowledge_pack/1 from committed OKF Markdown and Plane 1 contracts with source sha256, commit, scope and TTL
+  - gitleaks redaction scan and home path refusal before emission
+  - Verification that refuses expired, stale or edited packs
+out_of_scope:
+  - Embeddings or ranking
+  - Consumption inside hkit (CHA-S-008)
+anchors:
+  - path: src/tempo_data/palavras/knowledge.py
+    symbol: build_pack
+    kind: function
+  - path: src/tempo_data/palavras/knowledge.py
+    symbol: verify_pack
+    kind: function
+verify_layers:
+  - unit
+  - contract
+  - security
+acs:
+  - id: AC-1
+    layer: contract
+    statement: Generated packs validate against knowledge_pack/1 and are deterministic for a commit
+    oracle: offline pytest on a fixture repository
+    recipe: uv run pytest -q tests/test_knowledge_pack.py
+    threshold: "100% pass"
+  - id: AC-2
+    layer: security
+    statement: A secret, a home path, a missing scanner, a missing source hash or a changed source is refused
+    oracle: negative fixtures raise and nothing is written
+    recipe: uv run pytest -q tests/test_knowledge_pack.py
+    threshold: "100% of negative fixtures refused"
+tasks:
+  - TEM-T-012-01
+updated: "2026-12-29"
