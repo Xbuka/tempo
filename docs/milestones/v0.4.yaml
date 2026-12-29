@@ -1,0 +1,35 @@
+schema_version: milestone/1
+id: TEM-M-V0.4
+version: v0.4
+kind: improvement
+repo: tempo
+scope: global
+parent_milestone: LAG-M-V0.4
+title: Decision Ladder, Control Bands Enforcement & Knowledge Packs
+objective: Train routing classifiers from redacted Gold, enforce control bands with Metrics 3 and 4 rollups, and generate grounded knowledge packs.
+depends_on:
+  - TEM-M-V0.1
+in_scope:
+  - Decision Ladder classifier emitting routing_decision/1 (TEM-S-010)
+  - Control Bands enforcement and Metrics 3 and 4 Gold rollups (TEM-S-011)
+  - knowledge_pack/1 generator (TEM-S-012)
+out_of_scope:
+  - Routing savings proof (paje, EC-1)
+exit_criteria:
+  - id: EC-1
+    statement: The router emits schema-valid decisions and falls back deterministically
+    metric: routing_contract_tests_pass
+    threshold: "100%"
+    proof: uv run pytest tests/test_palavras.py
+nfr_tradeoffs:
+  improves:
+    - Measured routing instead of fixed model choice
+  degrades:
+    - A model artifact to retrain and calibrate
+  mitigation: Fall back to cheap_frontier or the owner whenever confidence or data is insufficient.
+specs:
+  - TEM-S-010
+status: active
+related:
+  - docs/intent.md
+updated: "2026-12-29"

@@ -1,0 +1,26 @@
+schema_version: task/1
+id: TEM-T-010-01
+spec: TEM-S-010
+milestone: TEM-M-V0.4
+repo: tempo
+title: Implement palavras training, routing and tests
+objective: Add the features, logistic model, router and tempo-palavras CLI with offline tests.
+executor_hint: claude
+acs:
+  - AC-1
+anchors:
+  - path: src/tempo_data/palavras/router.py
+    symbol: route
+    kind: function
+touch:
+  - src/tempo_data/palavras
+  - tests/test_palavras.py
+  - schemas/routing_decision.schema.json
+  - pyproject.toml
+  - docs/milestones/v0.4.yaml
+tests_frozen: []
+verify_commands:
+  - uv run pytest -q tests/test_palavras.py
+done_when: Tests pass and a model trained on real Gold reports its temporal holdout metrics with intervals.
+max_diff_lines: 700
+updated: "2026-12-29"

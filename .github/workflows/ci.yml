@@ -64,3 +64,5 @@ jobs:
           sparse-checkout: schemas
       - name: Compare run_record mirror with canonical schema
         run: cmp lago/schemas/run_record.schema.json target/schemas/run_record.schema.json
+      - name: Compare routing_decision mirror with canonical schema
+        run: cmp lago/schemas/routing_decision.schema.json target/schemas/routing_decision.schema.json

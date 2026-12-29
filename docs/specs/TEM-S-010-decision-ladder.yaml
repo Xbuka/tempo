@@ -1,0 +1,39 @@
+schema_version: spec/1
+id: TEM-S-010
+repo: tempo
+app: palavras
+milestone: TEM-M-V0.4
+title: Decision Ladder Classifier Trained on Redacted Gold
+why: Model choice should follow measured outcomes, with a deterministic fallback when the data does not support a choice.
+delivery: verified
+risk_class: low
+owner_only: false
+depends_on:
+  - TEM-S-004
+in_scope:
+  - L2 logistic regression over 10 decision-time features with Platt calibration and a temporal split
+  - tempo-palavras CLI to train from Gold session_signals and route one task
+  - routing_decision/1 output with cheap_frontier fallback and human escalation below the floor
+out_of_scope:
+  - Causal savings claims (PAJ-S-003)
+  - Changing the Laya escalation weights consumed by chapeleira
+anchors:
+  - path: src/tempo_data/palavras/router.py
+    symbol: train
+    kind: function
+  - path: src/tempo_data/palavras/router.py
+    symbol: route
+    kind: function
+verify_layers:
+  - unit
+  - contract
+acs:
+  - id: AC-1
+    layer: contract
+    statement: Training is reproducible and every decision validates against routing_decision/1, falling back when the model is absent, unusable or unsure
+    oracle: offline pytest on fixtures
+    recipe: uv run pytest -q tests/test_palavras.py
+    threshold: "100% pass"
+tasks:
+  - TEM-T-010-01
+updated: "2026-12-29"
