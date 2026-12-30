@@ -1,0 +1,35 @@
+name: auto-review
+
+# Runs from `main` (workflow_run), so a PR cannot edit its own reviewer. The review needs a
+# runner labelled `agy-judge` registered for this repository (LAG-ADR-014): while it is
+# offline or missing the run waits. `auto-review` is not a required check; the `pr-artifacts`
+# gate reads the reviewer's verdict.
+
+on:
+  workflow_run:
+    workflows: ["PR CI"]
+    types: [requested]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-review-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  auto-review:
+    # Forks never reach the Mac.
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      statuses: write
+    uses: Xbuka/quilombo/.github/workflows/reusable-auto-review.yml@d5cc91647e9d7644261299156f37f1d26463e8f2 # LAG-T-012-03
+    with:
+      head_sha: ${{ github.event.workflow_run.head_sha }}
+    secrets:
+      REVIEWER_APP_PRIVATE_KEY: ${{ secrets.REVIEWER_APP_PRIVATE_KEY }}
