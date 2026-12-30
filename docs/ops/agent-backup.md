@@ -19,8 +19,9 @@ Generate the raw key on another trusted machine.
 were generated on this Mac and piped straight into 1Password documents, without being written
 to disk. This differs from LAG-ADR-011: whoever can use the unlocked 1Password CLI on this Mac
 can read the raw private key. The offline copy of the raw key is still to be made. To go back
-to the rule, generate a new raw key elsewhere, change `raw_key`, and delete the old key only
-after the data it protects has been sent again.
+to the rule, generate a new raw key elsewhere, change `raw_key` and delete
+`work_dir/state.json` so that everything is sent again. Keep the old key while any backup
+still needs it: files that no longer exist on the Mac cannot be sent again.
 
 Keychain secrets are stored base64 encoded:
 
@@ -58,8 +59,8 @@ console or CLI after uploading the public API key.
 }
 ```
 
-`sources` adds or replaces stores (`name`, `kind`, `root`, `pattern`, `follow`). A linked file
-is read only when its target is the owner's own file inside the store or inside a `follow`
+`sources` adds or replaces stores (`name`, `kind`, `root`, `pattern`, `follow`, a list of absolute
+folders). A linked file is read only when its target is the owner's own file inside the store or inside a `follow`
 folder; the default `pi` store follows links into `/tmp`, which macOS empties. A link that
 points elsewhere raises the read alert; a broken one is only counted (`broken_links`). Codex, Freebuff,
 `hook_events` and Antigravity conversation databases have no default: add them, or leave

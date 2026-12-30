@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import stat
@@ -34,8 +35,11 @@ class Source:
         try:
             target = path.resolve(strict=True)
             info = target.stat()
-        except (OSError, RuntimeError):  # RuntimeError: a link loop
+        except (FileNotFoundError, NotADirectoryError, RuntimeError):  # RuntimeError: a loop
             return "broken"
+        except OSError as exc:
+            # A loop is gone for good; anything else (no permission) hides a real file.
+            return "broken" if exc.errno == errno.ELOOP else "outside"
         if not stat.S_ISREG(info.st_mode):
             return "directory"  # counted by blind_spots
         roots = [self.root.resolve(), *(r.resolve() for r in self.follow)]
@@ -106,6 +110,11 @@ def load_sources(config: Path | None) -> list[Source]:
         name, root = str(item["name"]), Path(item["root"]).expanduser()
         default = sources.get(name)
         kept = default.follow if default and default.root == root else ()
+        if "follow" in item and not (
+            isinstance(item["follow"], list)
+            and all(isinstance(p, str) and p.startswith(("/", "~/")) for p in item["follow"])
+        ):
+            raise ValueError("follow must be a list of absolute folders")
         source = Source(
             name=name,
             kind=str(item["kind"]),

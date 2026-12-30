@@ -386,3 +386,29 @@ def test_the_default_pi_store_keeps_following_when_listed_in_a_config(tmp_path: 
     config.write_text(json.dumps([{"name": "pi", "kind": "jsonl", "root": str(pi.root)}]))
     [again] = [s for s in load_sources(config) if s.name == "pi"]
     assert again.follow == pi.follow != ()
+
+
+@pytest.mark.parametrize("follow", ["/tmp", ["relative"], [1]])
+def test_follow_must_be_a_list_of_absolute_folders(tmp_path: Path, follow: object) -> None:
+    config = tmp_path / "sources.json"
+    entry = {"name": "pi", "kind": "jsonl", "root": str(tmp_path), "follow": follow}
+    config.write_text(json.dumps([entry]))
+    with pytest.raises(ValueError, match="list of absolute"):
+        load_sources(config)
+
+
+def test_a_target_that_cannot_be_read_is_not_called_broken(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (lab.logs / "locked.jsonl").symlink_to(lab.tmp / "locked.jsonl")
+    real = Path.resolve
+
+    def resolve(path: Path, strict: bool = False) -> Path:
+        if strict and path.name == "locked.jsonl":
+            raise PermissionError
+        return real(path, strict=strict)
+
+    monkeypatch.setattr(Path, "resolve", resolve)
+    lab.sources = [Source("claude", "jsonl", lab.logs, "**/*.jsonl")]
+    summary = lab.split()[1]
+    assert summary["errors"] == {"linked_file_not_followed": 1} and summary["broken_links"] == 0
