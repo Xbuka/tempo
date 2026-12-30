@@ -11,6 +11,14 @@ Book 3 of *A Arma Escarlate* by Renata Ventura. "O tempo é impiedoso"
 (time is relentless). "Palavras têm poder" (words have power). Data
 flows through time and can lift or destroy.
 
+## Setup
+
+```bash
+mise install   # installs the pinned tools and the secret-scan Git hook
+```
+
+The secret check is shared by every repo of the org: [how it works](https://github.com/Xbuka/quilombo/blob/main/docs/secrets.md).
+
 ## Apps
 
 - **mefisto** — ETL / medallion. Guards transformations.

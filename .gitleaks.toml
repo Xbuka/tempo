@@ -1,4 +1,6 @@
-# Boiuna gitleaks config for tempo (sole Python repo).
+# Boiuna gitleaks config: default secret rules plus homelab infrastructure
+# rules (private/public IPs, homelab hostnames, host:port URLs).
+# localhost, 127.0.0.1, 0.0.0.0, and documentation-only addresses are allowed.
 
 [extend]
 useDefault = true
@@ -55,14 +57,30 @@ tags = ["infra", "port"]
     '''^\d+\.\d+\.\d+\.\d+:''',
   ]
 
-[allowlist]
-description = "Lockfiles, virtualenvs, caches, and non-secret hash fields"
+[[allowlists]]
+description = "Lockfiles, vendored dependencies, build outputs, caches, and non-secret hash fields"
 regexTarget = "match"
 regexes = [
   '''"[a-z0-9_]*(token_hash|sha256|blake3|digest)"\s*:''',
   '''\b[A-Z0-9_]*_KEY_DIM\b''',
 ]
 paths = [
-  '''(^|/)(uv\.lock|Cargo\.lock|mix\.lock|bun\.lockb?)$''',
-  '''(^|/)(\.venv|__pycache__|\.pytest_cache|\.ruff_cache|\.storage)/''',
+  '''(^|/)(Cargo\.lock|uv\.lock|mix\.lock|bun\.lockb?|package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$''',
+  '''(^|/)(node_modules|_build|target|deps|\.venv|\.storage|__pycache__|\.pytest_cache|\.ruff_cache)/''',
+]
+
+[[allowlists]]
+description = "SHA-256 digests alone on a line, under a key that says so (model and tokenizer manifests)"
+regexTarget = "line"
+regexes = [
+  # The whole line, so nothing else on it is exempted.
+  '''^\n?\s*"[a-z0-9_]*_sha256"\s*:\s*"[0-9a-f]{64}",?\r?\n?$''',
+]
+
+[[allowlists]]
+description = "Two synthetic tokens in chapeleira's secret-blocking unit test"
+regexTarget = "secret"
+regexes = [
+  '''^sk-abc1234567890def$''',
+  '''^ghp_1234567890abcdef$''',
 ]
