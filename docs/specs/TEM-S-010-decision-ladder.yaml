@@ -11,8 +11,9 @@ owner_only: false
 depends_on:
   - TEM-S-004
 in_scope:
+  - Gold labeled_sessions holding every outcome-labeled Silver record, painless ones included
   - L2 logistic regression over 10 decision-time features with Platt calibration and a temporal split
-  - tempo-palavras CLI to train from Gold session_signals and route one task
+  - tempo-palavras CLI to train from Gold labeled_sessions and route one task
   - routing_decision/1 output with cheap_frontier fallback and human escalation below the floor
 out_of_scope:
   - Causal savings claims (PAJ-S-003)
@@ -36,4 +37,5 @@ acs:
     threshold: "100% pass"
 tasks:
   - TEM-T-010-01
-updated: "2026-12-29"
+  - TEM-T-010-02
+updated: "2026-12-30"

@@ -11,6 +11,7 @@ import math
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 FEATURES = (
@@ -34,6 +35,7 @@ _FIX = re.compile(r"\b(fix|bug|fail|error|regress)", re.I)
 _DESIGN = re.compile(r"\b(design|architect|spec|review|plan|refactor)", re.I)
 _TEST = re.compile(r"\b(test|verify|assert)", re.I)
 _HEAD = re.compile(r"^dir=(?P<dir>.*?) outcome=(?P<outcome>\w+) title=(?P<title>.*)$")
+_LABELED_HEAD = r"^dir=.*? outcome=(succeeded|failed) title="
 
 
 def model_slug(model: str) -> str:
@@ -72,7 +74,7 @@ class Session:
 
 
 def parse_session(row: dict[str, Any]) -> Session | None:
-    """Parse a Gold ``session_signals`` row; ``None`` when it carries no success label."""
+    """Parse a Gold ``labeled_sessions`` row; ``None`` when it carries no success label."""
     lines = str(row.get("content_redacted") or "").split("\n")
     head = _HEAD.match(lines[0])
     if head is None or head["outcome"] not in ("succeeded", "failed"):
@@ -94,6 +96,19 @@ def parse_session(row: dict[str, Any]) -> Session | None:
         title=head["title"],
         prompt=prompt,
         success=1 if head["outcome"] == "succeeded" else 0,
+    )
+
+
+def write_labeled_sessions(conn: Any, silver: Path, dest: Path) -> None:
+    """Write every outcome-labeled Silver record to Gold, painless ones included.
+
+    ``session_signals`` keeps only friction, which would train the router on a
+    sample biased against the tiers that succeed quietly.
+    """
+    conn.execute(
+        f"COPY (SELECT * FROM read_parquet('{silver.as_posix()}') "
+        "WHERE regexp_matches(split_part(content_redacted, chr(10), 1), "
+        f"'{_LABELED_HEAD}') ORDER BY record_id) TO '{dest.as_posix()}' (FORMAT PARQUET)"
     )
 
 

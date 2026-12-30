@@ -22,6 +22,7 @@ from tempo_data.connectors import (
     _ingest_opencode_db,
     _ingest_pi_sessions,
 )
+from tempo_data.palavras.features import write_labeled_sessions
 from tempo_data.run_record_connectors import (
     EC1_REAL_RUN_RECORDS_THRESHOLD,
     GOLD_RUN_RECORDS_SCHEMA,
@@ -637,6 +638,7 @@ def run_medallion(config: BronzeConfig | None = None) -> dict[str, Any]:
             f"ORDER BY pain_score DESC, record_id ASC) TO '{gold_path.as_posix()}' "
             "(FORMAT PARQUET)"
         )
+        write_labeled_sessions(conn, silver_path, gold_path.with_name("labeled_sessions.parquet"))
         session_ct = (
             "SELECT COUNT(*) FROM read_parquet(?) "
             "WHERE source_type IN ('opencode_session', 'claude_session', 'agy_session', "
