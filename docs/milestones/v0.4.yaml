@@ -33,6 +33,7 @@ specs:
   - TEM-S-011
   - TEM-S-012
   - TEM-S-013
+  - TEM-S-015
 status: active
 related:
   - docs/intent.md

@@ -1,0 +1,29 @@
+schema_version: task/1
+id: TEM-T-015-01
+spec: TEM-S-015
+milestone: TEM-M-V0.4
+repo: tempo
+title: Replace the hkit route and run wrap calls
+objective: Add the pool resolver, use it in the three callers, and run the probe child command directly.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: src/tempo_data/model_pool.py
+    symbol: resolve
+    kind: function
+touch:
+  - src/tempo_data/model_pool.py
+  - src/tempo_data/judge_cascade.py
+  - src/tempo_data/dream_loop.py
+  - src/tempo_data/vision_judge.py
+  - src/tempo_data/worktree_probe.py
+tests_frozen: []
+verify_commands:
+  - uv run ruff format --check .
+  - uv run ruff check .
+  - uv run pytest -q
+done_when: The suite passes and no source file calls the two hkit commands.
+max_diff_lines: 300
+updated: "2026-12-30"

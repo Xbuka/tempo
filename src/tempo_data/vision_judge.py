@@ -11,10 +11,10 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+from tempo_data import model_pool
 from tempo_data.verify_common import validate_payload
 
 LIVE_TIMEOUT_SECS = 120
-ROUTE_TIMEOUT_SECS = 15
 LOCAL_TIMEOUT_SECS = 30
 LOCAL_PREFIX = "llamacpp/"
 LOCAL_VISION_URL_ENV = "HKIT_LOCAL_VISION_URL"
@@ -40,21 +40,9 @@ def build_visual_judge_request(
     }
 
 
-def _resolve_vision_model(repo: Path) -> str:
-    """Ask the local CLI router for the vision-judge model (CLI boundary, never network)."""
-    try:
-        done = subprocess.run(
-            ["hkit", "route", "--pool", "vision_judge", "--repo", str(repo)],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=ROUTE_TIMEOUT_SECS,
-        )
-        if done.returncode == 0:
-            return str(json.loads(done.stdout).get("primary") or "unresolved")
-    except (OSError, ValueError, subprocess.SubprocessError):
-        pass
-    return "unresolved"
+def _resolve_vision_model() -> str:
+    """Configured vision judge model, or ``unresolved``."""
+    return model_pool.resolve("vision_judge") or "unresolved"
 
 
 def _live_requested(model: str) -> bool:
@@ -320,7 +308,7 @@ def run_visual_judge(
     failures: list[str],
 ) -> dict[str, Any]:
     """L3: offline skip by default; live judge only under explicit opt-in env."""
-    model = "offline:model" if offline else _resolve_vision_model(repo)
+    model = "offline:model" if offline else _resolve_vision_model()
     deterministic = os.environ.get("LLM_MODE") == "deterministic"
     if deterministic:
         return _skipped(request, model, "LLM_MODE=deterministic")

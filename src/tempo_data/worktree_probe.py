@@ -2,7 +2,7 @@
 
 The Probe applies a candidate into an isolated detached worktree, seeds a clean
 ratchet/slop baseline, installs host adapters into an *external* sandbox HOME,
-runs one child command under ``hkit run wrap``, and checks for tampering before
+runs one child command, and checks for tampering before
 allowing ``hkit verify``. All gitignored attached artifacts and the sandbox
 adapters are hashed at a pre-rollout commit; any drift after rollout fails shut.
 
@@ -514,14 +514,13 @@ def run_probe(
         child_env_full["HOME"] = str(sandbox)
         child_env_full["HKIT_BREW_BIN_DIR"] = str(sandbox / "brew-bin")
         child_env_full["HKIT_REPO"] = str(wt)
-        child_env_full["ORCA_AGENT_SESSION_ID"] = f"probe-{_child_token(cycle_id, label)}"
         child_env_full.pop("HKIT_NO_WRAP", None)
         if "CARGO_TARGET_DIR" not in child_env_full:
             child_env_full["CARGO_TARGET_DIR"] = str(
                 repo / ".storage" / "harness" / "cargo-target" / label
             )
         child_env_full.setdefault("UV_CACHE_DIR", str(repo / ".storage" / "harness" / "uv-cache"))
-        _run(["hkit", "run", "wrap", "--", *command], cwd=wt, env=child_env_full, check=False)
+        _run(list(command), cwd=wt, env=child_env_full, check=False)
 
         child_env = _read_child_env(wt, sandbox)
         result.metadata.update(

@@ -1,0 +1,41 @@
+schema_version: spec/1
+id: TEM-S-015
+repo: tempo
+app: saci
+milestone: TEM-M-V0.4
+title: Choose models in tempo and run probe commands directly
+why: ADR-015 moves model choice to tempo and removes hkit route and run wrap.
+delivery: implemented-unverified
+risk_class: medium
+owner_only: false
+depends_on:
+  - TEM-S-004
+in_scope:
+  - A pool resolver configured by TEMPO_MODEL_<POOL>, used by the judge, dream and vision judge callers
+  - The worktree probe runs its child command directly
+out_of_scope:
+  - Model discovery or quota aware selection
+  - The Decision Ladder classifier
+anchors:
+  - path: src/tempo_data/model_pool.py
+    symbol: resolve
+    kind: function
+verify_layers:
+  - unit
+  - ci
+acs:
+  - id: AC-1
+    layer: unit
+    statement: No tempo code calls hkit route or hkit run wrap, and an unset pool resolves to no model
+    oracle: unit tests
+    recipe: uv run pytest -q
+    threshold: "0 failures"
+  - id: AC-2
+    layer: ci
+    statement: ruff and the test suite pass
+    oracle: all checks exit 0
+    recipe: uv run ruff format --check . && uv run ruff check . && uv run pytest -q
+    threshold: "0 failures"
+tasks:
+  - TEM-T-015-01
+updated: "2026-12-30"

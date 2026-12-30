@@ -21,6 +21,7 @@ from typing import Any
 
 from jsonschema import ValidationError
 
+from tempo_data import model_pool
 from tempo_data.medallion import redact_text
 from tempo_data.verify_common import validate_payload
 
@@ -44,7 +45,6 @@ DEFAULT_TIMEOUT_MS = 5000
 MAX_STATE_CHARS = 8000
 MAX_DIFF_CHARS = 4000
 GIT_TIMEOUT = 10
-ROUTE_TIMEOUT_SECS = 15
 SYSTEM2_TIMEOUT_SECS = 120
 VERDICT_SCHEMA = "validation_verdict.schema.json"
 GATES = {"G0", "G1", "G2"}
@@ -61,6 +61,9 @@ RISK_REASON_LIMIT = 10
 
 PostFn = Callable[[str, dict[str, Any], dict[str, str], float], dict[str, Any]]
 RunnerFn = Callable[[str, str, Path], dict[str, Any] | None]
+
+
+Resolver = Callable[[str, str | None], str | None]
 
 
 def _run(args: list[str], **kw: Any) -> str:
@@ -376,23 +379,14 @@ def _rubric_prompt(repo: Path, task_id: str, state: str) -> str:
 
 
 def select_reviewer(
-    repo: Path,
     pool: str,
     implementer_family: str | None = None,
     *,
-    runner: Callable[[list[str]], str] | None = None,
+    resolve: Resolver | None = None,
 ) -> str | None:
-    """Resolve the reviewer model; omit ``--exclude-family`` for an empty family."""
-    args = ["hkit", "route", "--pool", pool]
-    if isinstance(implementer_family, str) and implementer_family.strip():
-        args += ["--exclude-family", implementer_family.strip()]
-    args += ["--format", "json", "--repo", str(repo)]
-    try:
-        stdout = runner(args) if runner is not None else _run(args, timeout=ROUTE_TIMEOUT_SECS)
-        model = (json.loads(stdout) or {}).get("primary") if stdout else None
-    except (ValueError, TypeError):
-        return None
-    return str(model) if isinstance(model, str) and model.strip() else None
+    """Reviewer model of ``pool``, never from the implementer's family."""
+    family = implementer_family.strip() if isinstance(implementer_family, str) else ""
+    return (resolve or model_pool.resolve)(pool, family or None)
 
 
 def default_system2_runner(prompt: str, model: str, repo: Path) -> dict[str, Any] | None:
@@ -469,7 +463,7 @@ def run_system2_pr(
     task_id: str = "pr",
     state: str = "",
     system2_runner: RunnerFn | None = None,
-    route_runner: Callable[[list[str]], str] | None = None,
+    route_runner: Resolver | None = None,
     calibration_path: Path | None = None,
     expected_rubric_sha: str | None = None,
 ) -> dict[str, Any] | None:
@@ -495,7 +489,7 @@ def run_system2_pr(
     if not allowed:
         return None
     model = select_reviewer(
-        repo, str(s2.get("pool") or "arch_reviewer"), implementer_family, runner=route_runner
+        str(s2.get("pool") or "arch_reviewer"), implementer_family, resolve=route_runner
     )
     if not model:
         return None
@@ -539,7 +533,7 @@ def run_compare(
     seed: str = "",
     post: PostFn | None = None,
     system2_runner: RunnerFn | None = None,
-    route_runner: Callable[[list[str]], str] | None = None,
+    route_runner: Resolver | None = None,
 ) -> dict[str, Any]:
     """Anonymize A/B via seeded shuffle, choose via JEV then escalate on low confidence."""
     labels = _anonymized(task_id, seed)
@@ -566,7 +560,7 @@ def run_compare(
         except _JUDGE_ERRORS:  # offline means escalate to System-2
             choice, confidence = "TIE", 0.0
     if (not choice or confidence < threshold) and s2.get("enabled"):
-        model = select_reviewer(repo, str(s2.get("pool") or "arch_reviewer"), runner=route_runner)
+        model = select_reviewer(str(s2.get("pool") or "arch_reviewer"), resolve=route_runner)
         prompt = (
             f"Blind A/B choice for task {task_id}: A={raw['A'][:2000]}\nB={raw['B'][:2000]}\n"
             'Reply JSON: {"choice": "A"|"B"|"TIE", "confidence": 0..1}. No prose.'
