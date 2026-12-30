@@ -46,7 +46,7 @@ FEATURES_OFF = (
     "view_image",
     "workspace_dependencies",
 )
-_TEXT_ITEMS = ("agent_message", "reasoning", "error")
+_TEXT_ITEMS = ("agent_message", "reasoning")
 
 
 def _config_flags() -> list[str]:
@@ -66,19 +66,28 @@ def _strict(node: Any) -> Any:
     return closed
 
 
-def _refuse_tool_use(events: str) -> None:
-    """Fail closed on any item of the run that is not text."""
-    try:
-        for line in events.splitlines():
-            if not line.strip():
-                continue
+def _refuse_tool_use(events: str, *, finished: bool) -> None:
+    """Fail closed on any item of the run that is not text.
+
+    A run that ``finished`` must also be readable event by event and hold an answer. A run
+    that crashed may print anything, so there only the items it did report are checked.
+    """
+    answered = False
+    for line in events.splitlines():
+        if not line.strip():
+            continue
+        try:
             event = json.loads(line)
-            if event["type"].startswith("item.") and event["item"]["type"] not in _TEXT_ITEMS:
-                raise DecisionAdapterError("codex tried to use a tool")
-    except (ValueError, KeyError, TypeError, AttributeError) as exc:
-        if isinstance(exc, DecisionAdapterError):
-            raise
-        raise DecisionAdapterError("codex returned an unexpected event") from exc
+            item = event["item"]["type"] if event["type"].startswith("item.") else None
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            if finished:
+                raise DecisionAdapterError("codex returned an unexpected event") from exc
+            continue
+        if item is not None and item not in _TEXT_ITEMS:
+            raise DecisionAdapterError("codex tried to use a tool")
+        answered = answered or item == "agent_message"
+    if finished and not answered:
+        raise DecisionAdapterError("codex reported no answer")
 
 
 class CodexReviewAdapter(AgyReviewAdapter):
@@ -111,6 +120,11 @@ class CodexReviewAdapter(AgyReviewAdapter):
     def check_lockdown(self, workdir: Path, env: dict[str, str]) -> None:
         """Refuse to run unless canaries in the home and Codex folders are out of reach."""
         sandbox = [self.binary, "sandbox", *_config_flags(), "-P", PROFILE, "--"]
+        # ``exec`` ignores the user's config, so the probe runs with an empty Codex folder
+        # and cannot pass or fail because of something only the probe would load.
+        clean = workdir / "codex-home"
+        clean.mkdir(exist_ok=True)
+        env = {**env, "CODEX_HOME": str(clean)}
         control = self._spawn([*sandbox, "/bin/echo", "ok"], workdir, env, "")
         if control.returncode != 0 or control.stdout.strip() != "ok":
             raise DecisionAdapterError("the codex sandbox does not run on this host")
@@ -140,6 +154,8 @@ class CodexReviewAdapter(AgyReviewAdapter):
 
     def _ask(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
         env = {key: os.environ[key] for key in _ENV_KEYS if key in os.environ}
+        if self.home is not None:
+            env["HOME"] = str(self.home)
         with tempfile.TemporaryDirectory(prefix="saci-codex-") as tmp:
             workdir = Path(tmp) / "work"
             workdir.mkdir()
@@ -169,7 +185,7 @@ class CodexReviewAdapter(AgyReviewAdapter):
             if self.model != self.DEFAULT_MODEL:
                 command += ["--model", self.model]
             done = self._spawn([*command, "-"], workdir, env, prompt)
-            _refuse_tool_use(done.stdout)
+            _refuse_tool_use(done.stdout, finished=done.returncode == 0)
             if done.returncode != 0:
                 raise DecisionUnavailableError(f"codex exited {done.returncode}")
             try:

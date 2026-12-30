@@ -226,3 +226,42 @@ def test_the_review_command_names_the_reserve(tmp_path, monkeypatch) -> None:
     args += ["--head", "a" * 40, "--fallback", "codex", *bins]
     assert review.main(args) == review.EXIT_APPROVE
     assert "by `codex` (model `codex-default`)" in paths["out"].read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("events", "message"),
+    [
+        ("", "no answer"),
+        (json.dumps({"type": "turn.completed"}), "no answer"),
+        (json.dumps({"type": "item.completed", "item": {"type": "error"}}), "tool"),
+        ("not an event", "unexpected event"),
+    ],
+)
+def test_a_finished_run_without_a_clean_answer_is_refused(tmp_path, events, message) -> None:
+    codex = FakeCodex()
+
+    def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        done = codex(command, **kwargs)
+        return _done(command, 0, events) if command[1] == "exec" else done
+
+    with pytest.raises(DecisionAdapterError, match=message):
+        CodexReviewAdapter(home=tmp_path, run=run).ask("prompt", review._SCHEMA)
+
+
+def test_a_crash_with_plain_text_is_reported_as_a_crash(tmp_path) -> None:
+    codex = FakeCodex()
+
+    def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        done = codex(command, **kwargs)
+        return _done(command, 7, "panic: boom") if command[1] == "exec" else done
+
+    with pytest.raises(DecisionAdapterError, match="codex exited 7"):
+        CodexReviewAdapter(home=tmp_path, run=run).ask("prompt", review._SCHEMA)
+
+
+def test_probe_and_run_use_the_home_that_was_probed(tmp_path) -> None:
+    codex = FakeCodex()
+    CodexReviewAdapter(home=tmp_path, run=codex).ask("prompt", review._SCHEMA)
+    for command, kwargs in codex.calls:
+        assert kwargs["env"]["HOME"] == str(tmp_path)
+        assert ("CODEX_HOME" in kwargs["env"]) == (command[1] == "sandbox")
