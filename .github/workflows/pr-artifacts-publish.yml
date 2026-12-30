@@ -1,0 +1,85 @@
+name: pr-artifacts-publish
+
+# Publishes the PR Artifacts that need no judgement (Contract, Proof, and copies of the
+# rubric review), then sets the pr-artifacts status. The scripts come from a pinned
+# quilombo commit; the PR head is only read as data. Forks are skipped.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  issue_comment:
+    types: [created, edited]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "PR number"
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: pr-artifacts-publish-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    name: pr-artifacts-publish
+    if: >-
+      (github.event_name != 'issue_comment' || (github.event.issue.pull_request && contains(github.event.comment.body, 'Reviewed SHA'))) &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: write
+      statuses: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+    steps:
+      - name: Resolve the PR head
+        id: head
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}" \
+            --jq '"sha=\(.head.sha)", "same_repo=\(.head.repo.full_name == .base.repo.full_name)"' >> "$GITHUB_OUTPUT"
+      - name: Checkout the quilombo scripts
+        if: steps.head.outputs.same_repo == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Xbuka/quilombo
+          ref: f37116bda1eb9b43c94a637921aaed4c4bd9b77b
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            schemas
+      - name: Checkout the PR head as data
+        if: steps.head.outputs.same_repo == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.head.outputs.sha }}
+          path: _head
+          persist-credentials: false
+      - name: Checkout lago (glossary)
+        if: steps.head.outputs.same_repo == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Xbuka/lago
+          path: _lago
+          persist-credentials: false
+          sparse-checkout: |
+            docs
+            schemas
+      - name: Setup mise (bun + gitleaks)
+        if: steps.head.outputs.same_repo == 'true'
+        uses: jdx/mise-action@a5ec3d509d64a7ab52a24d42140b1d69468bb72d # v5.7.1
+        with:
+          install_args: bun gitleaks@8.28.0
+      - name: Publish the derivable artifacts
+        if: steps.head.outputs.same_repo == 'true'
+        run: bun scripts/pr_artifacts_auto.ts --repo "$GITHUB_REPOSITORY" --pr "$PR" --repo-dir _head --brain _lago
+      - name: Set the pr-artifacts status
+        if: always() && steps.head.outputs.same_repo == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bun scripts/pr_artifacts_check.ts --repo "$GITHUB_REPOSITORY" --pr "$PR"
