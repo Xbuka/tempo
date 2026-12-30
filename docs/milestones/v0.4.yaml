@@ -13,6 +13,7 @@ in_scope:
   - Decision Ladder classifier emitting routing_decision/1 (TEM-S-010)
   - Control Bands enforcement and Metrics 3 and 4 Gold rollups (TEM-S-011)
   - knowledge_pack/1 generator (TEM-S-012)
+  - Gold conservation workflow on the Mac runner (TEM-S-013)
 out_of_scope:
   - Routing savings proof (paje, EC-1)
 exit_criteria:
@@ -31,6 +32,7 @@ specs:
   - TEM-S-010
   - TEM-S-011
   - TEM-S-012
+  - TEM-S-013
 status: active
 related:
   - docs/intent.md

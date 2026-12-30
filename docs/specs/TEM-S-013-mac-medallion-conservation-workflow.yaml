@@ -1,0 +1,43 @@
+schema_version: spec/1
+id: TEM-S-013
+repo: tempo
+app: mefisto
+milestone: TEM-M-V0.4
+title: Run Gold Conservation from CI on the Mac Runner
+why: The owner runs tempo-medallion by hand because the run records live on the Mac, outside git, where hosted runners cannot read them.
+delivery: implemented-unverified
+risk_class: high
+owner_only: false
+depends_on:
+  - TEM-S-004
+in_scope:
+  - Scheduled and manual workflow on the self-hosted mac-light runner, from main only, off until a repository variable enables it
+  - Run record and output directories read from the runner environment
+  - Publish aggregate conservation counts only
+out_of_scope:
+  - Registering the runner or changing repository settings
+  - Publishing Bronze, Silver, Gold or logs
+anchors:
+  - path: .github/workflows/mac-medallion.yml
+    symbol: medallion
+    kind: file_new
+verify_layers:
+  - unit
+  - security
+  - ci
+acs:
+  - id: AC-1
+    layer: security
+    statement: The workflow has no pull_request or push trigger, is gated to main and uploads only the aggregate summary
+    oracle: pytest reads the workflow file
+    recipe: uv run pytest -q tests/test_mac_medallion_workflow.py
+    threshold: "100% pass"
+  - id: AC-2
+    layer: ci
+    statement: A manual run from main on the Mac runner passes and shows the conservation counts
+    oracle: workflow run summary
+    recipe: gh workflow run mac-medallion.yml --ref main
+    threshold: conservation_ok true and at least one valid run record
+tasks:
+  - TEM-T-013-01
+updated: "2026-12-29"

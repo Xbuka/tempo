@@ -1,0 +1,26 @@
+schema_version: task/1
+id: TEM-T-013-01
+spec: TEM-S-013
+milestone: TEM-M-V0.4
+repo: tempo
+title: Add the Mac Medallion conservation workflow and its guard test
+objective: Run tempo-medallion on the self-hosted Mac runner on a schedule or on demand and publish aggregate counts only.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: .github/workflows/mac-medallion.yml
+    symbol: medallion
+    kind: file_new
+touch:
+  - .github/workflows/mac-medallion.yml
+  - tests/test_mac_medallion_workflow.py
+tests_frozen: []
+verify_commands:
+  - uv run ruff format --check .
+  - uv run ruff check .
+  - uv run pytest -q tests/test_mac_medallion_workflow.py
+done_when: The guard test passes and a manual run from main publishes the conservation counts.
+max_diff_lines: 260
+updated: "2026-12-29"
