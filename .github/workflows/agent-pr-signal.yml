@@ -1,0 +1,16 @@
+# Runs on the pushed branch with no permission and no secret. Its only job is to be seen by
+# agent-pr.yml, which runs from main (LAG-ADR-021).
+name: agent-pr-signal
+
+on:
+  push:
+    branches: ["claude/**", "agent/**"]
+
+permissions: {}
+
+jobs:
+  signal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: "true"
