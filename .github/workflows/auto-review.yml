@@ -28,7 +28,7 @@ jobs:
       issues: write
       pull-requests: write
       statuses: write
-    uses: Xbuka/quilombo/.github/workflows/reusable-auto-review.yml@d5cc91647e9d7644261299156f37f1d26463e8f2 # LAG-T-012-03
+    uses: Xbuka/quilombo/.github/workflows/reusable-auto-review.yml@0923a067c6ff1bf8a7ea5511364c34623a9b1800 # QUI-T-021-01
     with:
       head_sha: ${{ github.event.workflow_run.head_sha }}
     secrets:
