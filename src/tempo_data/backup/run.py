@@ -170,16 +170,16 @@ class Job:
         """Stage new batches for the classes that have none waiting."""
         out = self.own / "split"
         shutil.rmtree(out, ignore_errors=True)
-        result = split(sources, self.config.run_records_dirs, self.state, out)
+        configured = frozenset()
+        if self.config.sources is not None:
+            configured = frozenset(i["name"] for i in json.loads(self.config.sources.read_text()))
+        result = split(
+            sources, self.config.run_records_dirs, self.state, out, configured=configured
+        )
         self.summary["broken_links"] = result["broken_links"]
         for kind, count in result["errors"].items():
             self.summary["errors"][kind] = self.summary["errors"].get(kind, 0) + count
-        # A store that was configured, or backed up before, and is gone is worth an alert.
-        known = {key.split(":", 1)[0] for key in load_state(self.state)["files"]}
-        if self.config.sources is not None:
-            known |= {i["name"] for i in json.loads(self.config.sources.read_text())}
-        known.add("run_records")
-        self.summary["missing"] = sum(name in known for name in result["missing_sources"])
+        self.summary["missing"] = result["missing_known"]
         for name in names:
             staging = self._staging(name)
             staging.mkdir(mode=0o700)
