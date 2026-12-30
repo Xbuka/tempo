@@ -146,7 +146,7 @@ class AgyReviewAdapter:
             "required": ["dimensions", "critical_points"],
         }
 
-    def _ask(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
+    def ask(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
         check_settings(self.home or Path.home())
         command = [
             self.binary,
@@ -195,7 +195,7 @@ class AgyReviewAdapter:
         return answer
 
     def review(self, input_text: str, rubric: dict[str, Any]) -> Review:
-        answer = self._ask(self.build_prompt(input_text, rubric), self.build_schema(rubric))
+        answer = self.ask(self.build_prompt(input_text, rubric), self.build_schema(rubric))
         try:
             dimensions = answer["dimensions"]
             raw_labels = {dim: entry["label"] for dim, entry in dimensions.items()}
