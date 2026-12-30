@@ -78,12 +78,13 @@ def _refuse_tool_use(events: str, *, finished: bool) -> None:
             continue
         try:
             event = json.loads(line)
-            item = event["item"]["type"] if event["type"].startswith("item.") else None
+            is_item = event["type"].startswith("item.")
+            item = event["item"]["type"] if is_item else None
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             if finished:
                 raise DecisionAdapterError("codex returned an unexpected event") from exc
             continue
-        if item is not None and item not in _TEXT_ITEMS:
+        if is_item and item not in _TEXT_ITEMS:
             raise DecisionAdapterError("codex tried to use a tool")
         answered = answered or item == "agent_message"
     if finished and not answered:
@@ -120,19 +121,21 @@ class CodexReviewAdapter(AgyReviewAdapter):
     def check_lockdown(self, workdir: Path, env: dict[str, str]) -> None:
         """Refuse to run unless canaries in the home and Codex folders are out of reach."""
         sandbox = [self.binary, "sandbox", *_config_flags(), "-P", PROFILE, "--"]
-        # ``exec`` ignores the user's config, so the probe runs with an empty Codex folder
-        # and cannot pass or fail because of something only the probe would load.
+        home = self.home or Path.home()
         clean = workdir / "codex-home"
         clean.mkdir(exist_ok=True)
-        env = {**env, "CODEX_HOME": str(clean)}
-        control = self._spawn([*sandbox, "/bin/echo", "ok"], workdir, env, "")
-        if control.returncode != 0 or control.stdout.strip() != "ok":
-            raise DecisionAdapterError("the codex sandbox does not run on this host")
-        home = self.home or Path.home()
-        # ``codex login`` keeps its credential in ``.codex``, so that folder is probed too.
-        self._probe(home, sandbox, workdir, env)
-        if (home / ".codex").is_dir():
-            self._probe(home / ".codex", sandbox, workdir, env)
+        # Twice. As ``exec`` runs, so that whatever Codex grants its own folder is probed,
+        # and with an empty Codex folder, so that the user's config, which ``exec`` ignores,
+        # cannot be what closes the home directory.
+        for probe_env in (env, {**env, "CODEX_HOME": str(clean)}):
+            # The control runs the same program as the probe, so a failed read means denied.
+            control = self._spawn([*sandbox, "/bin/cat"], workdir, probe_env, "ok")
+            if control.returncode != 0 or control.stdout.strip() != "ok":
+                raise DecisionAdapterError("the codex sandbox does not run on this host")
+            # ``codex login`` keeps its credential in ``.codex``, so that folder is probed too.
+            self._probe(home, sandbox, workdir, probe_env)
+            if (home / ".codex").is_dir():
+                self._probe(home / ".codex", sandbox, workdir, probe_env)
 
     def _probe(self, folder: Path, sandbox: list[str], workdir: Path, env: dict[str, str]) -> None:
         token = secrets.token_hex(16)

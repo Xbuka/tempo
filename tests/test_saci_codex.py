@@ -38,7 +38,7 @@ class FakeCodex:
     def __call__(self, command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         self.calls.append((command, kwargs))
         if command[1] == "sandbox":
-            if command[-2] == "/bin/echo":
+            if command[-1] == "/bin/cat":
                 return _done(command, 0, "ok\n") if self.sandbox else _done(command, 1)
             if self.leak:
                 return _done(command, 0, Path(command[-1]).read_text(encoding="utf-8"))
@@ -176,8 +176,8 @@ _STUB = """#!/usr/bin/env python3
 import json, sys
 args = sys.argv[1:]
 if args[0] == "sandbox":
-    if args[-2] == "/bin/echo":
-        print("ok")
+    if args[-1] == "/bin/cat":
+        print(sys.stdin.read())
         sys.exit(0)
     sys.exit(1)
 schema = json.load(open(args[args.index("--output-schema") + 1]))
@@ -234,6 +234,7 @@ def test_the_review_command_names_the_reserve(tmp_path, monkeypatch) -> None:
         ("", "no answer"),
         (json.dumps({"type": "turn.completed"}), "no answer"),
         (json.dumps({"type": "item.completed", "item": {"type": "error"}}), "tool"),
+        (json.dumps({"type": "item.completed", "item": {"type": None}}), "tool"),
         ("not an event", "unexpected event"),
     ],
 )
@@ -264,4 +265,6 @@ def test_probe_and_run_use_the_home_that_was_probed(tmp_path) -> None:
     CodexReviewAdapter(home=tmp_path, run=codex).ask("prompt", review._SCHEMA)
     for command, kwargs in codex.calls:
         assert kwargs["env"]["HOME"] == str(tmp_path)
-        assert ("CODEX_HOME" in kwargs["env"]) == (command[1] == "sandbox")
+        assert command[1] == "sandbox" or "CODEX_HOME" not in kwargs["env"]
+    probed = [k["env"] for c, k in codex.calls if c[1] == "sandbox" and c[-2] == "/bin/cat"]
+    assert {"CODEX_HOME" in env for env in probed} == {True, False}
