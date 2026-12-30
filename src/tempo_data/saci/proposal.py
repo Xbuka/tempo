@@ -6,6 +6,7 @@ Exit codes: 0 all pass, 1 a proposal was rejected, 2 the judge could not decide.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -22,7 +23,13 @@ def _clean(text: str) -> str:
     flat = " ".join(text.split()).replace("\\", "\\\\")
     for old, new in (("@", "@\u200b"), ("<", "&lt;"), ("|", "\\|"), ("[", "\\["), ("]", "\\]")):
         flat = flat.replace(old, new)
-    return flat
+    # A zero-width space keeps bare addresses from turning into links.
+    return re.sub(r"(?i)\bwww\.", "www\u200b.", flat.replace("://", ":\u200b//"))
+
+
+def _span(text: str) -> str:
+    """One line for a code span, where Markdown escapes would show as written."""
+    return " ".join(text.split()).replace("`", "")
 
 
 def render(name: str, review: Review) -> list[str]:

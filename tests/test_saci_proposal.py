@@ -128,6 +128,7 @@ def test_model_links_are_neutralised_and_the_rubric_is_recorded(tmp_path) -> Non
     code, out = _run(tmp_path, FakeAgy(_answer(critical=["![x](https://example.com/p)"])))
     assert code == proposal.EXIT_FAIL
     assert "![x](" not in out
+    assert "https://" not in out and proposal._clean("see www.x.io") == "see www\u200b.x.io"
     rubric = "\n".join(proposal.render_rubric(load_rubric(RUBRIC)))
     assert all(f"| {dim} |" in rubric for dim in DIMS)
     assert "<details>" in rubric and "</details>" in rubric
