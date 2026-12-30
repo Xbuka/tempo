@@ -179,6 +179,14 @@ class AgyReviewAdapter:
                     timeout=self.timeout_s,
                 )
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            # A run that asked for a tool and then hung is a refusal, not a missing answer.
+            printed = getattr(exc, "stderr", None) or ""
+            if isinstance(printed, bytes):
+                printed = printed.decode("utf-8", "replace")
+            if _DENIAL.search(printed):
+                raise DecisionAdapterError(
+                    "agy tried to use a tool it was not allowed to use"
+                ) from exc
             raise DecisionUnavailableError(f"agy did not run: {type(exc).__name__}") from exc
         # Before the exit code, so a run that reached for a tool is never taken to a reserve
         # engine. No wording lifts this: what a tool prints may come from the text judged.

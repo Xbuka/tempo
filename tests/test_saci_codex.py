@@ -38,6 +38,10 @@ class FakeCodex:
     def __call__(self, command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         self.calls.append((command, kwargs))
         if command[1] == "sandbox":
+            if command[-2] == "-c":
+                return _done(command, 0, "ok")
+            if command[-3] == "-c":
+                return _done(command, 1)
             if command[-1] == "/bin/cat":
                 return _done(command, 0, "ok\n") if self.sandbox else _done(command, 1)
             if self.leak:
@@ -176,6 +180,9 @@ _STUB = """#!/usr/bin/env python3
 import json, sys
 args = sys.argv[1:]
 if args[0] == "sandbox":
+    if args[-2] == "-c":
+        print("ok")
+        sys.exit(0)
     if args[-1] == "/bin/cat":
         print(sys.stdin.read())
         sys.exit(0)
@@ -281,3 +288,26 @@ def test_the_probe_resolves_the_profile_the_way_the_run_does(tmp_path, monkeypat
         assert "OPENAI_API_KEY" not in kwargs["env"]
         clean = kwargs["env"].get("CODEX_HOME")
         assert clean is None or not clean.startswith(work + "/")
+
+
+def test_nothing_is_sent_when_the_home_directory_can_be_written(tmp_path) -> None:
+    codex = FakeCodex()
+
+    def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if command[1] == "sandbox" and command[-3] == "-c":
+            return _done(command, 0)
+        return codex(command, **kwargs)
+
+    with pytest.raises(DecisionAdapterError, match="can write"):
+        CodexReviewAdapter(home=tmp_path, run=run).ask("prompt", review._SCHEMA)
+    assert codex.runs == []
+
+
+def test_a_denied_tool_followed_by_a_hang_is_not_taken_to_the_reserve(tmp_path) -> None:
+    codex = FakeCodex()
+
+    def hang(command: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+        raise subprocess.TimeoutExpired(command, 1, stderr=b"permission denied: read_file")
+
+    code, out = _judge(tmp_path, AgyReviewAdapter(home=tmp_path, run=hang), codex)
+    assert code == proposal.EXIT_ERROR and "not allowed" in out and codex.calls == []

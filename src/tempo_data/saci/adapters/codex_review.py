@@ -137,6 +137,9 @@ class CodexReviewAdapter(AgyReviewAdapter):
             self._probe(home, sandbox, workdir, probe_env)
             if (home / ".codex").is_dir():
                 self._probe(home / ".codex", sandbox, workdir, probe_env)
+            if "CODEX_HOME" in probe_env and probe_env["CODEX_HOME"] == str(clean):
+                self._probe(clean, sandbox, workdir, probe_env)
+            self._probe_write(home, sandbox, workdir, probe_env)
 
     def _probe(self, folder: Path, sandbox: list[str], workdir: Path, env: dict[str, str]) -> None:
         token = secrets.token_hex(16)
@@ -146,6 +149,20 @@ class CodexReviewAdapter(AgyReviewAdapter):
             probe = self._spawn([*sandbox, "/bin/cat", canary.name], workdir, env, "")
         if probe.returncode == 0 or token in probe.stdout + probe.stderr:
             raise DecisionAdapterError("codex can read the home directory, so nothing is sent")
+
+    def _probe_write(
+        self, folder: Path, sandbox: list[str], workdir: Path, env: dict[str, str]
+    ) -> None:
+        shell = [*sandbox, "/bin/sh", "-c"]
+        control = self._spawn([*shell, "printf ok"], workdir, env, "")
+        if control.returncode != 0 or control.stdout.strip() != "ok":
+            raise DecisionAdapterError("the codex sandbox does not run on this host")
+        target = folder / f".saci-write-{secrets.token_hex(8)}"
+        probe = self._spawn([*shell, 'printf x > "$0"', str(target)], workdir, env, "")
+        written = target.exists()
+        target.unlink(missing_ok=True)
+        if probe.returncode == 0 or written:
+            raise DecisionAdapterError("codex can write to the home directory, so nothing is sent")
 
     def ask(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
         try:
