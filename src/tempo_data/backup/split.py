@@ -200,7 +200,9 @@ class _Splitter:
         new_raw = digest not in self.state["raw_records"] + self.records["raw"]
         new_clean = digest not in self.state["records"] + self.records["run_record"]
         if new_raw:
-            self.sets["raw"].add(data, source="record", path=path.name, kind="file", **fields)
+            # Names repeat across worktrees, so the content hash keeps them apart.
+            name = f"{digest}/{path.name}"
+            self.sets["raw"].add(data, source="record", path=name, kind="file", **fields)
             self.records["raw"].append(digest)
         if not new_clean:
             return
@@ -210,9 +212,9 @@ class _Splitter:
             if new_raw:
                 rejected[str(exc)] = rejected.get(str(exc), 0) + 1
             return
-        # The file name is free text, so CI sees only the content hash.
+        # The file name is free text, so CI sees only the hash of its own copy.
         self.sets["run_record"].add(
-            clean, source="run_record", path=digest, kind="record", **fields
+            clean, source="run_record", path=_digest(clean), kind="record", **fields
         )
         self.records["run_record"].append(digest)
 
@@ -257,6 +259,7 @@ def split(
             manifest["missing_sources"] = missing
         write_json(group.directory / MANIFEST, manifest)
     pending = {"batch": batch, "files": splitter.files}
+    pending |= {"previous_batch": {name: state["last_batch"].get(name) for name in CLASSES}}
     pending |= {"raw_records": splitter.records["raw"], "records": splitter.records["run_record"]}
     write_json(out_dir / "pending.json", pending)
     return {
@@ -278,6 +281,9 @@ def confirm(
     """Fold the classes the provider fully confirmed into the state, one class at a time."""
     pending = json.loads((out_dir / "pending.json").read_text(encoding="utf-8"))
     state = load_state(state_path)
+    for name in classes:
+        if state["last_batch"].get(name) != pending["previous_batch"][name]:
+            raise ValueError("another batch was confirmed since this split; split again")
     if "raw" in classes:
         state["files"].update(pending["files"])
         state["raw_records"] = sorted(set(state["raw_records"]) | set(pending["raw_records"]))

@@ -13,7 +13,7 @@ depends_on:
 in_scope:
   - Read-only collection of JSONL logs, files and SQLite stores, sending only what is new since the confirmed state
   - Record validation against run_record/1 and a secret, home path and private host scan, with failures kept in the raw class
-  - The records class gets a rebuilt copy with command and artifact paths hashed; the full record travels raw
+  - The records class gets a copy built from a closed field list with no free text; the full record travels raw
   - One encrypted-later manifest per class, with a records batch even when empty
 out_of_scope:
   - Network, signing, encryption, launchd, daily caps and alerts
@@ -36,7 +36,7 @@ acs:
     threshold: "100% pass"
   - id: AC-2
     layer: security
-    statement: A record with a secret, home path or invalid shape never enters the records class, and sources are not modified
+    statement: A record with a secret, home path or invalid shape never enters the records class, and source data is not modified (SQLite may create -shm and -wal files beside a WAL store)
     oracle: pytest compares manifests and source checksums
     recipe: uv run pytest -q tests/test_backup_split.py
     threshold: "100% pass"

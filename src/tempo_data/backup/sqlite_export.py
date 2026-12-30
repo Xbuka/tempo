@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -73,7 +74,7 @@ def rows(db_path: Path) -> Iterator[tuple[str, str, str]]:
         for table, sql in _tables(conn):
             info = conn.execute(f"PRAGMA table_info({_quote(table)})").fetchall()
             columns = [c[1] for c in info]
-            if "WITHOUT ROWID" in sql.upper():
+            if re.search(r"(?i)\bWITHOUT\s+ROWID\s*;?\s*$", sql):
                 keys = [c[1] for c in sorted(info, key=lambda c: c[5]) if c[5]]
             else:
                 keys = ["_rowid_"]

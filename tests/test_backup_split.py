@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import time
 from pathlib import Path
 
 import pytest
@@ -249,7 +250,7 @@ def test_duplicate_keys_and_hostile_files_do_not_leak_or_stop_the_run(lab: Lab) 
     hidden = json.dumps(_record()).replace('"command":', '"command": "hidden", "command":')
     (lab.records / "a.json").write_text(hidden)
     (lab.records / "b.json").write_text("[" * 200_000)
-    (lab.records / "c.json").write_text(json.dumps(_record(agent="two words")))
+    (lab.records / "c.json").write_text(json.dumps(_record(record_id="run-abcdef1-1\n")))
     (lab.logs / "a.jsonl").write_text('{"n":1}')
     out, summary = lab.split()
     assert summary["rejected"] == {"duplicate_key": 1, "not_json": 1, "free_text": 1}
@@ -272,3 +273,39 @@ def test_non_utf8_text_does_not_block_a_store(lab: Lab) -> None:
     lab.sql("CREATE TABLE m (b TEXT)", "INSERT INTO m VALUES (cast(x'ff41' AS TEXT))")
     out, summary = lab.split()
     assert summary["raw"] == 1 and summary["errors"] == {}
+
+
+def test_no_free_text_field_reaches_the_records_class(lab: Lab) -> None:
+    record = _record(
+        repo="client-acme",
+        agent="acme helper",
+        provider="nas:8011",
+        model="http://nas:8011/v1",
+        artifacts=[{"path": "acme.md", "sha256": "0" * 64}],
+    )
+    (lab.records / "r.json").write_text(json.dumps(record))
+    out, summary = lab.split()
+    [(_, data)] = _payloads(out, "run_record")
+    assert summary["rejected"] == {}
+    assert not any(word in data for word in (b"acme", b"nas", b"8011"))
+
+    (lab.records / "r.json").write_text(json.dumps(_record(parent_record_id="client Acme")))
+    out, summary = lab.split()
+    assert summary["run_record"] == 0 and summary["rejected"] == {"free_text": 1}
+
+
+def test_long_hostile_text_is_rejected_quickly(lab: Lab) -> None:
+    (lab.records / "a.json").write_text(json.dumps(_record(command="token" * 100_000)))
+    (lab.records / "b.json").write_text(json.dumps(_record(command="token" * 800)))
+    started = time.monotonic()
+    assert lab.split()[1]["rejected"].get("too_large") == 1
+    assert time.monotonic() - started < 10
+
+
+def test_a_stale_batch_cannot_be_confirmed(lab: Lab) -> None:
+    (lab.logs / "a.jsonl").write_text("{}\n")
+    first, _ = lab.split()
+    second, _ = lab.split()
+    confirm(lab.state, second)
+    with pytest.raises(ValueError, match="split again"):
+        confirm(lab.state, first)
