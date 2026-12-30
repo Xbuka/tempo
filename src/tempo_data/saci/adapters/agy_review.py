@@ -22,6 +22,7 @@ from typing import Any
 from tempo_data.saci.port import (
     DecisionAdapterError,
     DecisionResult,
+    DecisionUnavailableError,
     rubric_noul_questions,
     sanitize_input,
     validate_decision_labels,
@@ -178,11 +179,21 @@ class AgyReviewAdapter:
                     timeout=self.timeout_s,
                 )
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
-            raise DecisionAdapterError(f"agy did not run: {type(exc).__name__}") from exc
-        if done.returncode != 0:
-            raise DecisionAdapterError(f"agy exited {done.returncode}")
+            # A run that asked for a tool and then hung is a refusal, not a missing answer.
+            printed = getattr(exc, "stderr", None) or ""
+            if isinstance(printed, bytes):
+                printed = printed.decode("utf-8", "replace")
+            if _DENIAL.search(printed):
+                raise DecisionAdapterError(
+                    "agy tried to use a tool it was not allowed to use"
+                ) from exc
+            raise DecisionUnavailableError(f"agy did not run: {type(exc).__name__}") from exc
+        # Before the exit code, so a run that reached for a tool is never taken to a reserve
+        # engine. No wording lifts this: what a tool prints may come from the text judged.
         if _DENIAL.search(done.stderr or ""):
             raise DecisionAdapterError("agy tried to use a tool it was not allowed to use")
+        if done.returncode != 0:
+            raise DecisionUnavailableError(f"agy exited {done.returncode}")
         try:
             result = json.loads(done.stdout)
             if result["status"] != "SUCCESS":
@@ -202,15 +213,15 @@ class AgyReviewAdapter:
             reasons = {dim: _publishable(entry["reason"]) for dim, entry in dimensions.items()}
             critical = answer["critical_points"]
             if not isinstance(critical, list):
-                raise DecisionAdapterError("agy critical_points is not a list")
+                raise DecisionAdapterError(f"{self.provider} critical_points is not a list")
         except (KeyError, TypeError, AttributeError) as exc:
-            raise DecisionAdapterError("agy returned an unexpected verdict") from exc
+            raise DecisionAdapterError(f"{self.provider} returned an unexpected verdict") from exc
         points = [_publishable(point) for point in critical if str(point).strip()]
         try:
             labels = validate_decision_labels(raw_labels, rubric)
         except DecisionAdapterError as exc:
             # The message quotes model output, which must not reach the public comment.
-            raise DecisionAdapterError("agy returned an invalid verdict") from exc
+            raise DecisionAdapterError(f"{self.provider} returned an invalid verdict") from exc
         return Review(
             labels=labels,
             reasons=reasons,

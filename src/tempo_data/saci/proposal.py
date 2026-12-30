@@ -13,7 +13,8 @@ from typing import Any
 
 from tempo_data.judge_eval import EvalError, load_rubric, rubric_sha
 from tempo_data.saci.adapters.agy_review import AgyReviewAdapter, Review
-from tempo_data.saci.port import DecisionAdapterError
+from tempo_data.saci.adapters.codex_review import CodexReviewAdapter
+from tempo_data.saci.port import DecisionAdapterError, with_reserve
 
 EXIT_PASS, EXIT_FAIL, EXIT_ERROR = 0, 1, 2
 MAX_PER_ROUND = 5
@@ -142,7 +143,12 @@ def render_rubric(rubric: dict[str, Any]) -> list[str]:
     return [*lines, "", "</details>", ""]
 
 
-def judge(root: Path, rubric: dict[str, Any], adapter: AgyReviewAdapter) -> tuple[int, list[str]]:
+def judge(
+    root: Path,
+    rubric: dict[str, Any],
+    adapter: AgyReviewAdapter,
+    reserve: AgyReviewAdapter | None = None,
+) -> tuple[int, list[str]]:
     files = sorted(p for p in root.rglob("*") if p.is_file())
     if not files:
         return EXIT_ERROR, ["No proposal text was received, so nothing was approved.", ""]
@@ -151,12 +157,14 @@ def judge(root: Path, rubric: dict[str, Any], adapter: AgyReviewAdapter) -> tupl
         name = path.relative_to(root).as_posix()
         try:
             text = path.read_text(encoding="utf-8")
-            review = adapter.review(text, rubric)
+            review, used = with_reserve(adapter, reserve, lambda a, t=text: a.review(t, rubric))
         except (DecisionAdapterError, OSError, UnicodeDecodeError) as exc:
             lines += [f"### `{name}`: ERROR", "", f"The judge could not decide: {exc}", ""]
             code = EXIT_ERROR
             continue
         lines += render(name, review)
+        if used is not adapter:
+            lines += [f"`{adapter.provider}` gave no answer, so `{used.provider}` judged this.", ""]
         if path.suffix == ".md":
             lines += render_questions(text)
         if not review.passed:
@@ -171,6 +179,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, required=True, help="Markdown verdict path")
     parser.add_argument("--model", default=AgyReviewAdapter.DEFAULT_MODEL)
     parser.add_argument("--agy-bin", default="agy", help="path to the Antigravity CLI")
+    parser.add_argument(
+        "--fallback", choices=("none", "codex"), default="none", help="engine when agy cannot run"
+    )
+    parser.add_argument("--codex-bin", default="codex", help="path to the Codex CLI")
     args = parser.parse_args(argv)
     try:
         rubric = load_rubric(args.rubric)
@@ -178,7 +190,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"tempo-judge-proposal: {exc}", file=sys.stderr)
         return EXIT_ERROR
     adapter = AgyReviewAdapter(model=args.model, binary=args.agy_bin)
-    code, lines = judge(args.proposals, rubric, adapter)
+    reserve = CodexReviewAdapter(binary=args.codex_bin) if args.fallback == "codex" else None
+    code, lines = judge(args.proposals, rubric, adapter, reserve)
     header = [
         "## Proposal judge",
         "",
