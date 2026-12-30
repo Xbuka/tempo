@@ -1,10 +1,9 @@
-"""Contract tests for the proposal judge against a loopback mock of generateContent."""
+"""Contract tests for the proposal judge with a fake ``agy`` process."""
 
 from __future__ import annotations
 
 import json
-import threading
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -12,10 +11,11 @@ import pytest
 
 from tempo_data.judge_eval import load_rubric
 from tempo_data.saci import proposal
-from tempo_data.saci.adapters.gemini_review import MAX_INPUT_CHARS, GeminiReviewAdapter
+from tempo_data.saci.adapters.agy_review import MAX_INPUT_CHARS, AgyReviewAdapter
 
 RUBRIC = Path(__file__).resolve().parents[1] / "evals" / "saci" / "rubric.json"
 DIMS = ("architecture", "clarity", "cohesion", "tradeoffs")
+HOME_PATH = "/Us" + "ers/someone/.ssh/id"
 
 
 def _answer(label: str = "pass", critical: list[str] | None = None) -> dict[str, Any]:
@@ -25,90 +25,91 @@ def _answer(label: str = "pass", critical: list[str] | None = None) -> dict[str,
     }
 
 
-def _body(answer: Any, finish: str = "STOP") -> dict[str, Any]:
-    text = answer if isinstance(answer, str) else json.dumps(answer)
-    return {"candidates": [{"finishReason": finish, "content": {"parts": [{"text": text}]}}]}
+class FakeAgy:
+    def __init__(self, answer: Any = None, *, code: int = 0, err: str = "", out: str | None = None):
+        self.answer = _answer() if answer is None else answer
+        self.code, self.err, self.out = code, err, out
+        self.calls: list[tuple[list[str], dict[str, Any]]] = []
+
+    def __call__(self, command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        self.calls.append((command, kwargs))
+        out = self.out
+        if out is None:
+            out = json.dumps({"status": "SUCCESS", "structured_output": self.answer})
+        return subprocess.CompletedProcess(command, self.code, out, self.err)
 
 
-@pytest.fixture
-def mock_api():
-    state: dict[str, Any] = {"status": 200, "body": _body(_answer()), "seen": []}
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_POST(self) -> None:
-            length = int(self.headers["Content-Length"])
-            state["seen"].append((self.path, json.loads(self.rfile.read(length))))
-            self.send_response(state["status"])
-            self.end_headers()
-            self.wfile.write(json.dumps(state["body"]).encode())
-
-        def log_message(self, format: str, *args: object) -> None:
-            return
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    state["url"] = f"http://127.0.0.1:{server.server_address[1]}/v1beta/models"
-    yield state
-    server.shutdown()
-    server.server_close()
-
-
-def _run(tmp_path: Path, url: str, text: str | None = "# ADR\nUse a port.") -> tuple[int, str]:
+def _run(tmp_path: Path, fake: FakeAgy, text: str | None = "# ADR\nUse a port.") -> tuple[int, str]:
     root = tmp_path / "proposals"
     root.mkdir()
     if text is not None:
         (root / "ADR-1.md").write_text(text, encoding="utf-8")
-    adapter = GeminiReviewAdapter(endpoint=url, api_key="mock", attempts=2, backoff_s=0)
+    adapter = AgyReviewAdapter(home=tmp_path, run=fake)
     code, lines = proposal.judge(root, load_rubric(RUBRIC), adapter)
     return code, "\n".join(lines)
 
 
-def test_pass_sends_redacted_text_and_cleans_output(tmp_path, mock_api) -> None:
+def test_pass_runs_agy_locked_down(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("GITHUB_TOKEN", "value")
     secret = "sk-" + "proposal-1234567890abcdef"
-    code, out = _run(tmp_path, mock_api["url"], f"# ADR\ntoken {secret}")
+    fake = FakeAgy()
+    code, out = _run(tmp_path, fake, f"# ADR\ntoken {secret}")
     assert code == proposal.EXIT_PASS
-    assert "No critical points." in out
     assert "@owner" not in out and "<x>" not in out
-    path, payload = mock_api["seen"][0]
-    assert path.endswith("/gemini-3.5-flash:generateContent")
-    assert secret not in json.dumps(payload)
+    command, kwargs = fake.calls[0]
+    assert command[command.index("--mode") + 1] == "plan"
+    assert "--sandbox" in command and "--dangerously-skip-permissions" not in command
+    assert "GITHUB_TOKEN" not in kwargs["env"]
+    assert "shell" not in kwargs and secret not in command[2]
 
 
-@pytest.mark.parametrize("answer", [_answer("fail"), _answer(critical=["no rollback"])])
-def test_rejection(tmp_path, mock_api, answer) -> None:
-    mock_api["body"] = _body(answer)
-    assert _run(tmp_path, mock_api["url"])[0] == proposal.EXIT_FAIL
+def test_model_output_is_redacted_before_publishing(tmp_path) -> None:
+    code, out = _run(tmp_path, FakeAgy(_answer(critical=[f"see {HOME_PATH}"])))
+    assert code == proposal.EXIT_FAIL
+    assert HOME_PATH not in out
+
+
+def test_failed_dimension_rejects(tmp_path) -> None:
+    assert _run(tmp_path, FakeAgy(_answer("fail")))[0] == proposal.EXIT_FAIL
 
 
 @pytest.mark.parametrize(
-    ("status", "body"),
+    "fake",
     [
-        (500, {}),
-        (403, {}),
-        (200, {}),
-        (200, _body("not json")),
-        (200, _body(_answer(), finish="MAX_TOKENS")),
-        (200, _body({"dimensions": {}, "critical_points": []})),
-        (200, _body({**_answer(), "critical_points": "none"})),
+        FakeAgy(code=1),
+        FakeAgy(err="permission denied for read_file"),
+        FakeAgy(out="not json"),
+        FakeAgy(out=json.dumps({"status": "ERROR"})),
+        FakeAgy(out=json.dumps({"status": "SUCCESS", "response": "pass"})),
+        FakeAgy({"dimensions": {}, "critical_points": []}),
+        FakeAgy({**_answer(), "critical_points": "none"}),
     ],
 )
-def test_api_problems_never_approve(tmp_path, mock_api, status, body) -> None:
-    mock_api["status"], mock_api["body"] = status, body
-    assert _run(tmp_path, mock_api["url"])[0] == proposal.EXIT_ERROR
+def test_agy_problems_never_approve(tmp_path, fake) -> None:
+    assert _run(tmp_path, fake)[0] == proposal.EXIT_ERROR
 
 
 @pytest.mark.parametrize("text", [None, "", "x " * MAX_INPUT_CHARS])
-def test_missing_empty_or_oversized_input_never_approves(tmp_path, mock_api, text) -> None:
-    assert _run(tmp_path, mock_api["url"], text)[0] == proposal.EXIT_ERROR
-    assert mock_api["seen"] == []
+def test_missing_empty_or_oversized_input_never_approves(tmp_path, text) -> None:
+    fake = FakeAgy()
+    assert _run(tmp_path, fake, text)[0] == proposal.EXIT_ERROR
+    assert fake.calls == []
 
 
-def test_missing_key_never_approves(tmp_path, monkeypatch) -> None:
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+def test_preapproved_tools_never_approve(tmp_path) -> None:
+    settings = tmp_path / ".gemini" / "antigravity-cli" / "settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text(json.dumps({"permissions": {"allow": ["command(*)"]}}), encoding="utf-8")
+    fake = FakeAgy()
+    assert _run(tmp_path, fake)[0] == proposal.EXIT_ERROR
+    assert fake.calls == []
+
+
+def test_missing_binary_never_approves(tmp_path) -> None:
     root = tmp_path / "p"
     root.mkdir()
     (root / "a.md").write_text("# ADR", encoding="utf-8")
     out = tmp_path / "verdict.md"
-    code = proposal.main(["--rubric", str(RUBRIC), "--proposals", str(root), "--out", str(out)])
+    args = ["--rubric", str(RUBRIC), "--proposals", str(root), "--out", str(out)]
+    code = proposal.main([*args, "--agy-bin", str(tmp_path / "no-agy")])
     assert code == proposal.EXIT_ERROR
-    assert "GEMINI_API_KEY" in out.read_text(encoding="utf-8")
