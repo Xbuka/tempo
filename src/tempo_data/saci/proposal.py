@@ -46,6 +46,8 @@ def open_questions(text: str) -> int | None:
     in_section, fence, readable = False, "", True
     for line in text.splitlines():
         mark = re.match(r"\s*(`{3,}|~{3,})(.*)$", line)
+        if mark and mark[1][0] == "`" and "`" in mark[2]:
+            mark = None  # inline code, not a fence
         code = bool(fence or mark)
         if mark:
             if not fence:

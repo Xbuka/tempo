@@ -170,6 +170,7 @@ ASK = "## Questions\n### Q1. x\n"
         (ASK + "Status: open\nStatus: answered\nRecommendation: yes\n", None),
         (ASK + "```\nStatus: open\n```\nRecommendation: yes\n", None),
         (ASK + "Status: answered\n", None),
+        (ASK + "```code``` text\nStatus: open\nRecommendation: yes\n", 1),
         (ASK + "~~~\nStatus: open\n~~~\nRecommendation: yes\n", None),
         (ASK + "````\n```\nStatus: open\n````\nRecommendation: yes\n", None),
         (ASK + "Status: open\nRecommendation: yes \n", 1),
