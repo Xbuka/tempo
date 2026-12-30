@@ -268,3 +268,16 @@ def test_probe_and_run_use_the_home_that_was_probed(tmp_path) -> None:
         assert command[1] == "sandbox" or "CODEX_HOME" not in kwargs["env"]
     probed = [k["env"] for c, k in codex.calls if c[1] == "sandbox" and c[-2] == "/bin/cat"]
     assert {"CODEX_HOME" in env for env in probed} == {True, False}
+
+
+def test_the_probe_resolves_the_profile_the_way_the_run_does(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "value")
+    codex = FakeCodex()
+    CodexReviewAdapter(home=tmp_path, run=codex).ask("prompt", review._SCHEMA)
+    run = codex.runs[0]
+    work = run[run.index("--cd") + 1]
+    for command, kwargs in codex.calls:
+        assert "-P" not in command and 'default_permissions="saci_locked"' in command
+        assert "OPENAI_API_KEY" not in kwargs["env"]
+        clean = kwargs["env"].get("CODEX_HOME")
+        assert clean is None or not clean.startswith(work + "/")

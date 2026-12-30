@@ -120,9 +120,10 @@ class CodexReviewAdapter(AgyReviewAdapter):
 
     def check_lockdown(self, workdir: Path, env: dict[str, str]) -> None:
         """Refuse to run unless canaries in the home and Codex folders are out of reach."""
-        sandbox = [self.binary, "sandbox", *_config_flags(), "-P", PROFILE, "--"]
+        # No ``-P``: the profile has to come from ``default_permissions``, as it does in ``exec``.
+        sandbox = [self.binary, "sandbox", *_config_flags(), "--"]
         home = self.home or Path.home()
-        clean = workdir / "codex-home"
+        clean = workdir.parent / "codex-home"
         clean.mkdir(exist_ok=True)
         # Twice. As ``exec`` runs, so that whatever Codex grants its own folder is probed,
         # and with an empty Codex folder, so that the user's config, which ``exec`` ignores,
