@@ -23,7 +23,7 @@ from typing import Any
 from tempo_data.medallion import redact_text
 from tempo_data.saci.adapters.agy_review import MAX_INPUT_CHARS, AgyReviewAdapter, _publishable
 from tempo_data.saci.port import DecisionAdapterError
-from tempo_data.saci.proposal import _clean
+from tempo_data.saci.proposal import _clean, _span
 
 EXIT_APPROVE, EXIT_CHANGES, EXIT_ERROR = 0, 1, 2
 MAX_FINDINGS = 20
@@ -223,7 +223,7 @@ def parse(answer: dict[str, Any]) -> PullReview:
 
 
 def _names(paths: list[str]) -> str:
-    return ", ".join(f"`{_clean(p).replace('`', '')}`" for p in paths[:10])
+    return ", ".join(f"`{_span(p)}`" for p in paths[:10])
 
 
 def render(review: PullReview, head: str, model: str, changes: Changes) -> str:
@@ -238,7 +238,7 @@ def render(review: PullReview, head: str, model: str, changes: Changes) -> str:
     verdict = "approve" if clean else "needs the owner" if review.approved else "changes requested"
     lines += [f"**Verdict: {verdict}**", ""]
     for f in review.findings[:MAX_FINDINGS]:
-        lines.append(f"- [{f.kind}] {f.severity}: `{_clean(f.file).replace('`', '')}`")
+        lines.append(f"- [{f.kind}] {f.severity}: `{_span(f.file)}`")
         lines.append(f"  {_clean(f.text)}")
     if len(review.findings) > MAX_FINDINGS:
         lines.append(f"- {len(review.findings) - MAX_FINDINGS} more not shown")

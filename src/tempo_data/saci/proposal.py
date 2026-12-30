@@ -6,6 +6,7 @@ Exit codes: 0 all pass, 1 a proposal was rejected, 2 the judge could not decide.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -18,11 +19,17 @@ EXIT_PASS, EXIT_FAIL, EXIT_ERROR = 0, 1, 2
 
 
 def _clean(text: str) -> str:
-    """One line, with no mentions, HTML or table breaks coming from model output."""
-    flat = " ".join(text.split())
-    for old, new in (("@", "@\u200b"), ("<", "&lt;"), ("|", "\\|")):
+    """One line, with no mentions, links, HTML or table breaks coming from model output."""
+    flat = " ".join(text.split()).replace("\\", "\\\\")
+    for old, new in (("@", "@\u200b"), ("<", "&lt;"), ("|", "\\|"), ("[", "\\["), ("]", "\\]")):
         flat = flat.replace(old, new)
-    return flat
+    # A zero-width space keeps bare addresses from turning into links.
+    return re.sub(r"(?i)\bwww\.", "www\u200b.", flat.replace("://", ":\u200b//"))
+
+
+def _span(text: str) -> str:
+    """One line for a code span, where Markdown escapes would show as written."""
+    return " ".join(text.split()).replace("`", "")
 
 
 def render(name: str, review: Review) -> list[str]:
@@ -42,6 +49,21 @@ def render(name: str, review: Review) -> list[str]:
         lines.append("No critical points.")
     lines.append("")
     return lines
+
+
+def render_rubric(rubric: dict[str, Any]) -> list[str]:
+    """The criteria the verdict was judged against, folded away."""
+    lines = [
+        "<details><summary>Rubric used</summary>",
+        "",
+        "| Dimension | Pass when | Fail when |",
+        "| --- | --- | --- |",
+    ]
+    for dim in rubric.get("dimensions", []):
+        criteria = (dim.get("params") or {}).get("criteria") or {}
+        passes = _clean(str(criteria.get("true") or dim.get("description") or ""))
+        lines.append(f"| {dim['id']} | {passes} | {_clean(str(criteria.get('false') or ''))} |")
+    return [*lines, "", "</details>", ""]
 
 
 def judge(root: Path, rubric: dict[str, Any], adapter: AgyReviewAdapter) -> tuple[int, list[str]]:
@@ -84,8 +106,9 @@ def main(argv: list[str] | None = None) -> int:
         f"Rubric `{rubric.get('id', '?')}` (`{rubric_sha(args.rubric)}`), model `{args.model}`.",
         "",
     ]
-    args.out.write_text("\n".join(header + lines), encoding="utf-8")
-    print("\n".join(header + lines))
+    report = "\n".join(header + lines + render_rubric(rubric))
+    args.out.write_text(report, encoding="utf-8")
+    print(report)
     return code
 
 
