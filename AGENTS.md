@@ -10,6 +10,7 @@
 | **`palavras`** | SLMs, `Laya`, classifiers, calibration, RAG | Reproducible ML — train/evaluate strictly from redacted **Gold**, pin seeds & schemas |
 
 ## Commands
+- After cloning, run `mise install` before the first commit: it installs the secret-scan Git hook.
 - Format & lint: `uv run ruff format --check . && uv run ruff check .`
 - Tests: `uv run pytest -q` (expect all green)
 - Secret scan: `gitleaks detect --no-git --source . --config .gitleaks.toml --no-banner --redact`
