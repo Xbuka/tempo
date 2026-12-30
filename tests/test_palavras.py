@@ -7,7 +7,13 @@ import json
 import duckdb
 import pytest
 
-from tempo_data.palavras.features import Priors, build_dataset, parse_session, tier_of
+from tempo_data.palavras.features import (
+    Priors,
+    build_dataset,
+    parse_session,
+    tier_of,
+    write_labeled_sessions,
+)
 from tempo_data.palavras.model import auc, fit_logistic, logit, sigmoid
 from tempo_data.palavras.router import load_model, load_sessions, route, train
 
@@ -52,6 +58,20 @@ def test_parse_session_keeps_prompt_and_drops_unlabeled():
     assert s.prompt == "do the thing\nmore"
     assert parse_session(_row(2, "interrupted", "m", "d")) is None
     assert parse_session({"content_redacted": "free text"}) is None
+
+
+def test_labeled_gold_keeps_painless_sessions(tmp_path):
+    painless = {**_row(1, "succeeded", "mtplx/qwen", "d"), "pain_score": 0.0}
+    painful = {**_row(2, "failed", "m", "d"), "pain_score": 1.0}
+    unlabeled = [
+        {**_row(3, "interrupted", "m", "d"), "pain_score": 1.0},
+        {**_row(4, "succeeded", "m", "d"), "content_redacted": "free text", "pain_score": 0.0},
+    ]
+    silver = _gold(tmp_path, [painless, painful, *unlabeled])
+    dest = tmp_path / "labeled_sessions.parquet"
+    with duckdb.connect() as conn:
+        write_labeled_sessions(conn, silver, dest)
+    assert [s.success for s in load_sessions(dest)] == [1, 0]
 
 
 def test_tiers():

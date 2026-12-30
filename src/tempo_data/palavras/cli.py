@@ -24,7 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tempo-palavras")
     sub = parser.add_subparsers(dest="cmd", required=True)
     t = sub.add_parser("train")
-    t.add_argument("--signals", type=Path, default=DEFAULT_GOLD / "session_signals.parquet")
+    t.add_argument("--signals", type=Path, default=DEFAULT_GOLD / "labeled_sessions.parquet")
     t.add_argument("--out", type=Path, default=DEFAULT_GOLD / "palavras_model.json")
     r = sub.add_parser("route")
     r.add_argument("--model", type=Path, default=DEFAULT_GOLD / "palavras_model.json")

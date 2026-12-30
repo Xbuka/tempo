@@ -1,0 +1,25 @@
+schema_version: task/1
+id: TEM-T-010-02
+spec: TEM-S-010
+milestone: TEM-M-V0.4
+repo: tempo
+title: Train the router on every labeled session
+objective: Write Gold labeled_sessions without the pain_score filter and make tempo-palavras train from it.
+executor_hint: claude
+acs:
+  - AC-1
+anchors:
+  - path: src/tempo_data/palavras/features.py
+    symbol: write_labeled_sessions
+    kind: function
+touch:
+  - src/tempo_data/palavras
+  - src/tempo_data/medallion.py
+  - tests/test_palavras.py
+  - tests/test_medallion.py
+tests_frozen: []
+verify_commands:
+  - uv run pytest -q tests/test_palavras.py tests/test_medallion.py
+done_when: A painless labeled session reaches the training set and session_signals is unchanged.
+max_diff_lines: 100
+updated: "2026-12-30"
