@@ -1,0 +1,94 @@
+# Agent data backup on the Mac (`tempo-backup`)
+
+Implements LAG-ADR-011 and LAG-ADR-012, phases 2 and 3. The job reads the agents' stores,
+stages what is new, signs and encrypts it with `age`, and uploads it with a credential that
+can only create objects. Nothing runs until the owner installs it.
+
+## Keys
+
+| Key | Kind | Private half lives in |
+| --- | --- | --- |
+| raw | `age-keygen` | The owner's password manager plus one offline copy. Never on this Mac |
+| CI | `age-keygen` | The `agent-backup` GitHub environment (phase 4) |
+| signing | `tempo-backup new-signing-key` | macOS Keychain; the printed public key goes to Git |
+| OCI API | `openssl` RSA pair | macOS Keychain; public half on the `boiuna-backup-mac` user |
+
+Generate the raw key on another trusted machine. Keychain secrets are stored base64 encoded:
+
+```bash
+uv run tempo-backup new-signing-key --keychain-service tempo-backup-signing > signing.pub.pem
+# OCI API key, in a private temporary directory that is deleted afterwards:
+openssl genrsa -out oci.pem 3072 && openssl rsa -in oci.pem -pubout -out oci.pub.pem
+echo "add-generic-password -a tempo -s tempo-backup-oci -w $(base64 -i oci.pem | tr -d '\n')" \
+  | security -i
+```
+
+## Config
+
+`~/.config/tempo-backup/config.json`, mode 600, never in Git. Get `fingerprint` from the
+console or CLI after uploading the public API key.
+
+```json
+{
+  "work_dir": "~/.local/state/tempo-backup",
+  "region": "sa-saopaulo-1",
+  "namespace": "<namespace>",
+  "tenancy": "<tenancy-ocid>",
+  "user": "<mac-user-ocid>",
+  "fingerprint": "<api-key-fingerprint>",
+  "buckets": { "raw": "<raw-bucket>", "run_record": "<records-bucket>" },
+  "recipients": { "raw": ["<raw-public>"], "run_record": ["<raw-public>", "<ci-public>"] },
+  "keychain": { "api_key": "tempo-backup-oci", "signing_key": "tempo-backup-signing" },
+  "run_records_dirs": ["<path>"],
+  "sources": "~/.config/tempo-backup/sources.json"
+}
+```
+
+`sources` adds or replaces stores (`name`, `kind`, `root`, `pattern`). Codex, Freebuff,
+`hook_events` and Antigravity conversation databases have no default: add them, or leave
+`sources` out and they are not backed up.
+
+Optional: `object_bytes` (default 256 MB of plaintext per object) and `caps` (per class,
+`objects` and `bytes` a day; defaults 100 objects and 2 GB for raw, 20 and 200 MB for
+records). The Always Free tenancy holds 20 GB in all.
+
+## Schedule
+
+`~/Library/LaunchAgents/dev.boiuna.tempo-backup.plist`, with absolute paths:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>Label</key><string>dev.boiuna.tempo-backup</string>
+  <key>ProgramArguments</key><array>
+    <string>/path/to/mise</string><string>exec</string><string>--</string>
+    <string>uv</string><string>run</string><string>tempo-backup</string>
+    <string>run</string><string>--config</string><string>/path/to/config.json</string>
+  </array>
+  <key>WorkingDirectory</key><string>/path/to/tempo</string>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>13</integer></dict>
+</dict></plist>
+```
+
+`launchctl bootstrap gui/$(id -u) <plist>` turns it on; `launchctl bootout` turns it off.
+
+## Alerts and state
+
+A macOS notification says when the run failed, a source could not be read, a daily cap was
+reached, or no raw upload was confirmed for 3 days. A capped or failed run keeps its staging
+directory in `work_dir` (plaintext, owner-only) and resumes from it.
+
+## Restore drill (phase 3 is done only after it; repeat every 6 months)
+
+On a trusted machine with the raw private key, download the objects with an administrator
+credential (the Mac credential cannot read), then:
+
+```bash
+oci os object bulk-download -bn <raw-bucket> --download-dir objects
+uv run tempo-backup restore --objects objects --identity raw-key.txt \
+  --verify-key signing.pub.pem --out-dir restored
+```
+
+It verifies each signature before decrypting, checks every checksum, runs
+`PRAGMA integrity_check` on full SQLite copies and prints counts. Entries stay in one folder
+per batch; each batch's `manifest.json` names the previous confirmed batch.

@@ -1,0 +1,201 @@
+"""Encrypt, sign, upload, confirm and restore (TEM-S-016, LAG-ADR-011/012)."""
+
+from __future__ import annotations
+
+import base64
+import json
+import shutil
+import subprocess
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from tempo_data.backup import objects
+from tempo_data.backup.oci import Uploader
+from tempo_data.backup.restore import restore
+from tempo_data.backup.run import Config, Job, run
+from tempo_data.backup.split import load_state
+
+RAW_KEY, CI_KEY = "age1rawexample", "age1ciexample"
+
+
+def _fake_encrypt(plain: bytes, recipients: list[str]) -> bytes:
+    return ",".join(recipients).encode() + b"\n" + plain[::-1]
+
+
+def _fake_decrypt(cipher: bytes) -> bytes:
+    return cipher.split(b"\n", 1)[1][::-1]
+
+
+class Lab:
+    def __init__(self, tmp: Path) -> None:
+        self.tmp = tmp
+        self.logs = tmp / "logs"
+        self.logs.mkdir()
+        self.sources = tmp / "sources.json"
+        entries = [{"name": "claude", "kind": "jsonl", "root": str(self.logs)}]
+        entries += [
+            {"name": n, "kind": "files", "root": str(tmp / "absent")}
+            for n in ("pi", "antigravity_brain", "opencode")
+        ]
+        self.sources.write_text(json.dumps(entries))
+        self.key = Ed25519PrivateKey.generate()
+        self.bucket: dict[str, list[bytes]] = {"raw-b": [], "rec-b": []}
+        self.fail: set[str] = set()
+        self.alerts: list[str] = []
+        self.time = datetime(2026, 1, 1, tzinfo=UTC)
+        self.caps = {
+            "raw": {"objects": 50, "bytes": 10_000_000},
+            "run_record": {"objects": 50, "bytes": 10_000_000},
+        }
+
+    def put(self, bucket: str, name: str, body: bytes) -> None:
+        if bucket in self.fail:
+            raise ConnectionError("secret detail")
+        assert len(name) == 32
+        self.bucket[bucket].append(body)
+
+    def config(self, object_bytes: int = 1000) -> Config:
+        return Config(
+            work_dir=self.tmp / "work",
+            region="sa-saopaulo-1",
+            namespace="ns",
+            tenancy="t",
+            user="u",
+            fingerprint="f",
+            buckets={"raw": "raw-b", "run_record": "rec-b"},
+            recipients={"raw": [RAW_KEY], "run_record": [RAW_KEY, CI_KEY]},
+            keychain={},
+            sources=self.sources,
+            object_bytes=object_bytes,
+            caps=self.caps,
+        )
+
+    def run(self, object_bytes: int = 1000) -> int:
+        job = Job(self.config(object_bytes), self.put, self.key, _fake_encrypt)
+        job.alert = self.alerts.append
+        job.now = lambda: self.time
+        return run(job)
+
+    def restore(self, bucket: str, out: str = "out") -> dict:
+        folder = self.tmp / f"dl-{out}"
+        folder.mkdir()
+        for index, body in enumerate(self.bucket[bucket]):
+            (folder / str(index)).write_bytes(body)
+        files = sorted(folder.iterdir())
+        return restore(files, self.tmp / out, self.key.public_key(), _fake_decrypt)
+
+
+@pytest.fixture
+def lab(tmp_path: Path) -> Lab:
+    return Lab(tmp_path)
+
+
+def test_a_run_uploads_both_classes_and_restores_the_bytes(lab: Lab) -> None:
+    content = b"".join(b'{"n":%d}\n' % i for i in range(400))
+    (lab.logs / "a.jsonl").write_bytes(content)
+    assert lab.run() == 0
+    assert len(lab.bucket["raw-b"]) > 2 and len(lab.bucket["rec-b"]) == 1
+    assert not (lab.tmp / "work" / "staging").exists()
+    result = lab.restore("raw-b")
+    assert (result["bad_objects"], result["mismatched"], result["incomplete_batches"]) == (0, 0, 0)
+    [restored] = (lab.tmp / "out").rglob("a.jsonl")
+    assert restored.read_bytes() == content
+    state = load_state(lab.tmp / "work" / "state.json")
+    assert state["last_raw_confirmed"]["at"] == "2026-01-01T00:00:00Z"
+
+
+def test_a_capped_run_resumes_and_still_sends_records_daily(lab: Lab) -> None:
+    (lab.logs / "a.jsonl").write_bytes(b'{"n":1}\n' * 500)
+    lab.caps["raw"] = {"objects": 2, "bytes": 10_000_000}
+    assert lab.run() == 1
+    assert len(lab.bucket["raw-b"]) == 2 and len(lab.bucket["rec-b"]) == 1
+    assert "daily upload cap reached" in lab.alerts
+    assert load_state(lab.tmp / "work" / "state.json")["files"] == {}
+
+    lab.time += timedelta(days=1)
+    lab.run()
+    assert len(lab.bucket["raw-b"]) == 4 and len(lab.bucket["rec-b"]) == 2
+
+    lab.time += timedelta(days=1)
+    assert lab.run() == 0
+    assert lab.restore("raw-b")["incomplete_batches"] == 0
+    assert load_state(lab.tmp / "work" / "state.json")["files"]
+
+
+def test_a_failed_upload_confirms_nothing_and_leaks_nothing(
+    lab: Lab, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (lab.logs / "a.jsonl").write_text("{}\n")
+    lab.fail.add("raw-b")
+    assert lab.run() == 2
+    assert load_state(lab.tmp / "work" / "state.json")["files"] == {}
+    assert len(lab.bucket["rec-b"]) == 1  # records are not blocked by raw
+    assert lab.alerts == ["backup failed: ConnectionError"]
+    assert "secret detail" not in capsys.readouterr().err
+
+    lab.time += timedelta(days=4)
+    lab.run()
+    assert "no raw upload confirmed for 3 days" in lab.alerts
+    lab.fail.clear()
+    assert lab.run() == 0
+    assert lab.restore("raw-b")["entries"] == 1
+
+
+def test_a_tampered_object_is_refused_before_decrypting(lab: Lab) -> None:
+    (lab.logs / "a.jsonl").write_text("{}\n")
+    lab.run()
+    body = bytearray(lab.bucket["raw-b"][0])
+    body[-1] ^= 1
+    called = []
+    with pytest.raises(InvalidSignature):
+        objects.open_object(bytes(body), lab.key.public_key(), called.append)
+    assert called == []
+    lab.bucket["raw-b"][0] = bytes(body)
+    assert lab.restore("raw-b")["bad_objects"] == 1
+
+
+def test_recipients_that_would_give_ci_the_raw_class_are_refused(lab: Lab) -> None:
+    for recipients in (
+        {"raw": [RAW_KEY, CI_KEY], "run_record": [RAW_KEY, CI_KEY]},
+        {"raw": [CI_KEY], "run_record": [RAW_KEY, RAW_KEY]},
+    ):
+        with pytest.raises(ValueError, match="raw key"):
+            Config(**(lab.config().__dict__ | {"recipients": recipients}))
+
+
+def test_the_request_is_create_only_and_signed() -> None:
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    request = Uploader("sa-saopaulo-1", "ns", "t/u/f", pem).request("b", "a" * 32, b"body")
+    assert request.get_header("If-none-match") == "*"
+    assert request.full_url.startswith("https://objectstorage.sa-saopaulo-1.oraclecloud.com/n/ns/")
+    signed = (
+        f"date: {request.get_header('Date')}\n(request-target): put /n/ns/b/b/o/{'a' * 32}\n"
+        "host: objectstorage.sa-saopaulo-1.oraclecloud.com"
+    )
+    signature = request.get_header("Authorization").split('signature="')[1][:-1]
+    key.public_key().verify(
+        base64.b64decode(signature), signed.encode(), padding.PKCS1v15(), hashes.SHA256()
+    )
+
+
+@pytest.mark.skipif(not shutil.which("age"), reason="age is installed by `mise install`")
+def test_real_age_round_trip(tmp_path: Path) -> None:
+    identity = tmp_path / "key.txt"
+    subprocess.run(["age-keygen", "-o", str(identity)], check=True, capture_output=True)
+    recipient = subprocess.run(
+        ["age-keygen", "-y", str(identity)], check=True, capture_output=True, text=True
+    ).stdout.strip()
+    cipher = objects.age_encrypt(b"payload", [recipient])
+    assert b"payload" not in cipher
+    assert objects.age_decrypt(cipher, identity) == b"payload"

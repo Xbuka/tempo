@@ -1,0 +1,38 @@
+schema_version: task/1
+id: TEM-T-016-01
+spec: TEM-S-016
+milestone: TEM-M-V1.0
+repo: tempo
+title: Add tempo-backup run and restore
+objective: Upload the staged sets signed and encrypted, and restore them, with nothing run on the Mac.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: src/tempo_data/backup/run.py
+    symbol: Job
+    kind: file_new
+touch:
+  - src/tempo_data/backup/objects.py
+  - src/tempo_data/backup/oci.py
+  - src/tempo_data/backup/run.py
+  - src/tempo_data/backup/restore.py
+  - src/tempo_data/backup/cli.py
+  - src/tempo_data/backup/split.py
+  - tests/test_backup_upload.py
+  - docs/ops/agent-backup.md
+  - docs/specs/TEM-S-016-backup-upload.yaml
+  - docs/tasks/TEM-T-016-01.yaml
+  - docs/milestones/v1.0.yaml
+  - pyproject.toml
+  - uv.lock
+  - mise.toml
+tests_frozen: []
+verify_commands:
+  - uv run ruff format --check .
+  - uv run ruff check .
+  - uv run pytest -q tests/test_backup_upload.py tests/test_backup_split.py
+done_when: The tests and contract validation pass.
+max_diff_lines: 750
+updated: "2026-12-30"

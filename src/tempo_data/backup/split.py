@@ -161,11 +161,16 @@ class _Splitter:
 
     def source(self, source: Source) -> bool:
         """Split one source; return False when it is absent on this machine."""
-        if not source.root.exists():
-            return False
-        if unseen := source.blind_spots():
-            self._error("unreadable_or_linked_directory", unseen)
-        for rel, path in source.files():
+        try:  # a root that cannot be read must not stop the other sources
+            if not source.root.exists():
+                return False
+            if unseen := source.blind_spots():
+                self._error("unreadable_or_linked_directory", unseen)
+            files = list(source.files())
+        except OSError as exc:
+            self._error(exc)
+            return True
+        for rel, path in files:
             try:
                 if source.kind == "jsonl":
                     self.jsonl(source, rel, path)
