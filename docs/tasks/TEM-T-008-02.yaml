@@ -1,0 +1,33 @@
+schema_version: task/1
+id: TEM-T-008-02
+spec: TEM-S-008
+milestone: TEM-M-V0.1
+repo: tempo
+title: Add the fail-closed dimension to the judge rubric
+objective: Make the judge fail a design whose automatic action is guarded only against a bad signal, not against a missing one.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-3
+anchors:
+  - path: evals/saci/rubric.json
+    symbol: saci-qualitative-v1
+    kind: schema
+touch:
+  - evals/saci/rubric.json
+  - evals/saci/gold.jsonl
+  - evals/saci/GOLD_REVIEW.md
+  - evals/saci/cases/fail_13_fail_open_merge_guard/artifact.md
+  - evals/saci/cases/pass_13_fail_closed_merge_guard/artifact.md
+  - tests/test_judge_eval.py
+  - tests/test_saci_proposal.py
+  - docs/specs/TEM-S-008-saci-judge-calibration-guard.yaml
+  - docs/tasks/TEM-T-008-02.yaml
+tests_frozen: []
+verify_commands:
+  - uv run ruff format --check .
+  - uv run ruff check .
+  - uv run pytest -q tests/test_judge_eval.py tests/test_saci_proposal.py tests/test_saci_decision_port.py
+done_when: The tests and contract validation pass.
+max_diff_lines: 200
+updated: "2026-12-30"
