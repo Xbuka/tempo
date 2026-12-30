@@ -18,7 +18,7 @@ from tempo_data.saci.port import DecisionAdapterError
 EXIT_PASS, EXIT_FAIL, EXIT_ERROR = 0, 1, 2
 MAX_PER_ROUND = 5
 RECOMMENDATION = re.compile(
-    r"Recommendation:\s*(?:\*\*(yes|no|[A-Z])\*\*|(yes|no|[A-Z])(?=[.,;:]|$))"
+    r"Recommendation:\s*(?:\*\*(yes|no|[A-Z])\*\*|(yes|no|[A-Z])(?=\s*$|[.,;:]))"
 )
 
 
@@ -43,12 +43,15 @@ def open_questions(text: str) -> int | None:
     """
     sections: list[list[tuple[int, list[str]]]] = []
     block: list[str] | None = None
-    in_section, fenced, readable = False, False, True
+    in_section, fence, readable = False, "", True
     for line in text.splitlines():
-        fence = line.lstrip().startswith("```")
-        code = fenced or fence
-        if fence:
-            fenced = not fenced
+        mark = re.match(r"\s*(`{3,}|~{3,})(.*)$", line)
+        code = bool(fence or mark)
+        if mark:
+            if not fence:
+                fence = mark[1]
+            elif mark[1][0] == fence[0] and len(mark[1]) >= len(fence) and not mark[2].strip():
+                fence = ""
         if code:
             continue
         if line.startswith(("# ", "## ")):
@@ -66,7 +69,7 @@ def open_questions(text: str) -> int | None:
         elif block is not None:
             block.append(line)
     questions = [question for section in sections for question in section]
-    if fenced or len({n for n, _ in questions}) != len(questions):
+    if fence or len({n for n, _ in questions}) != len(questions):
         readable = False
     if any(not 0 < len(section) <= MAX_PER_ROUND for section in sections):
         readable = False
