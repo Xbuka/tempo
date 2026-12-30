@@ -42,6 +42,8 @@ def new_signing_key(service: str) -> str:
 def pull_records(args: argparse.Namespace) -> dict:
     """The OCI identity comes from the environment, so it never shows in a command line."""
     env = os.environ
+    if not args.identity.is_file():
+        raise FileNotFoundError("identity file")
     client = Uploader(
         env["OCI_REGION"],
         env["OCI_NAMESPACE"],
@@ -75,7 +77,9 @@ def main(argv: list[str] | None = None) -> int:
     reader.add_argument("--identity", type=Path, required=True, help="CI age private key file")
     reader.add_argument("--verify-key", type=Path, required=True)
     reader.add_argument("--out-dir", type=Path, required=True)
-    reader.add_argument("--quarantine", type=Path, help="object names accepted as bad")
+    reader.add_argument(
+        "--quarantine", type=Path, help="accepted object names and missing batch ids"
+    )
     args = parser.parse_args(argv)
     try:
         if args.command == "run":

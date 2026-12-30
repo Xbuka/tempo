@@ -87,7 +87,7 @@ class Uploader:
         found: list[dict[str, Any]] = []
         start = ""
         while True:
-            query = "?fields=name,size,timeCreated&limit=1000" + (
+            query = "?fields=name%2Csize%2CtimeCreated&limit=1000" + (
                 f"&start={start}" if start else ""
             )
             page = json.loads(self._read(self._bucket(bucket) + query, 5_000_000))

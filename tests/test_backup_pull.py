@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import shutil
 from datetime import timedelta
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from test_backup_split import _record
 from test_backup_upload import Lab, _fake_decrypt
 
 from tempo_data.backup.oci import Uploader
-from tempo_data.backup.pull import pull, quarantine_list
+from tempo_data.backup.pull import pull, quarantine_list, safe_name
 
 
 @pytest.fixture
@@ -73,7 +74,7 @@ def test_stale_tampered_and_missing_batches_are_reported(lab: Lab) -> None:
     ]
     lab.bucket["rec-b"][1] = lab.bucket["rec-b"][1][:-1] + b"x"
     result, _ = _pull(lab, "second")
-    assert result["bad_objects"] == ["o1"]
+    assert result["bad_objects"] == {safe_name("o1"): "signature"}
     assert {"bad_object", "chain_gap"} <= set(result["problems"])
 
 
@@ -107,3 +108,30 @@ def test_read_requests_are_signed() -> None:
         base64.b64decode(signature), signed.encode(), padding.PKCS1v15(), hashes.SHA256()
     )
     assert url == "https://objectstorage.sa-saopaulo-1.oraclecloud.com/n/ns/b/b/o"
+
+
+def test_mac_problems_fail_the_run_and_accepted_batches_close_the_gap(lab: Lab) -> None:
+    for _ in range(3):
+        _run(lab)
+    result, _ = _pull(lab, quarantined={"o1"})
+    [gap] = result["missing_batches"]
+    assert result["problems"] == ["chain_gap"]
+    assert _pull(lab, "again", quarantined={"o1", gap})[0]["problems"] == []
+    shutil.rmtree(lab.tmp / "records")
+    lab.run()
+    assert "mac_missing_source" in _pull(lab, "third")[0]["problems"]
+
+
+def test_uploader_names_stay_out_of_the_output_and_download_errors_raise(lab: Lab) -> None:
+    _run(lab)
+    name = "##[add-mask]x jane@example.com"
+    listing = [{"name": name, "size": 3, "timeCreated": "2026-01-01T00:00:00Z"}]
+    result = pull(listing, lambda *_: b"abc", lab.key.public_key(), _fake_decrypt, lab.tmp / "x")
+    assert "jane" not in json.dumps(result)
+    assert result["bad_objects"] == {safe_name(name): "content"}
+
+    def broken(*_: object) -> bytes:
+        raise TimeoutError
+
+    with pytest.raises(TimeoutError):
+        pull(listing, broken, lab.key.public_key(), _fake_decrypt, lab.tmp / "y")
