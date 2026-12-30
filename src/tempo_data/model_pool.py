@@ -54,7 +54,13 @@ def model_family(model: str) -> str:
 def _excluded(model: str, family: str) -> bool:
     if not family:
         return False
-    return family in model.lower() or model_family(model) == _ALIASES.get(family, family)
+    target = _ALIASES.get(family, family)
+    provider = model.lower().split("/", 1)[0]
+    return (
+        family in model.lower()
+        or model_family(model) == target
+        or _ALIASES.get(provider, provider) == target
+    )
 
 
 def resolve(pool: str, exclude_family: str | None = None) -> str | None:

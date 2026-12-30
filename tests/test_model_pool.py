@@ -24,6 +24,7 @@ def test_resolve_is_none_when_nothing_fits(monkeypatch: pytest.MonkeyPatch) -> N
         ("openai/gpt-5", "codex"),
         ("openrouter/o3-mini", "openai"),
         ("google/whatever", "gemini"),
+        ("anthropic/deepseek-x", "claude"),
     ],
 )
 def test_resolve_excludes_a_family_by_any_of_its_names(
