@@ -29,7 +29,15 @@ EXIT_APPROVE, EXIT_CHANGES, EXIT_ERROR = 0, 1, 2
 MAX_FINDINGS = 20
 # Lockfiles are generated (REVIEW.md says not to report on them): the model does not read
 # them, and the code checks where their new entries come from.
-LOCKFILES = ("Cargo.lock", "bun.lock", "uv.lock", "mix.lock", "package-lock.json", "mise.lock")
+# Each with the manifest that has to change beside it, or below its folder.
+LOCKFILES = {
+    "Cargo.lock": "Cargo.toml",
+    "bun.lock": "package.json",
+    "uv.lock": "pyproject.toml",
+    "mix.lock": "mix.exs",
+    "package-lock.json": "package.json",
+    "mise.lock": "mise.toml",
+}
 REGISTRIES = (
     "https://github.com/rust-lang/crates.io-index",
     "https://index.crates.io/",
@@ -39,7 +47,11 @@ REGISTRIES = (
 )
 # Paths that change how changes are judged or run: the owner looks, whatever the model says.
 OWNER_PATHS = re.compile(r"^(\.github/|renovate(/|\.json$)|REVIEW\.md$|(.*/)?\.gitattributes$)")
-_SOURCE = re.compile(r"(?:git\+|ssh://|git@|https?://)[^\s\"',)}\]]*")
+# Anything that names a place to fetch from: a URL of any scheme, or a shorthand.
+_SOURCE = re.compile(
+    r"(?i)(?:[a-z][a-z0-9+.-]*://|git@|(?:git|github|gitlab|bitbucket|file|link|portal|patch|npm):)"
+    r"[^\s\"',)}\]]*"
+)
 PASSES = ("bugs", "security", "compliance")
 SEVERITIES = ("important", "nit")
 
@@ -105,7 +117,18 @@ class Changes:
 
 def _foreign_sources(patch: str) -> bool:
     added = "\n".join(line for line in patch.split("\n") if line.startswith("+"))
+    added = added.replace("\\/", "/")  # JSON may escape the slashes of a URL
     return any(not url.startswith(REGISTRIES) for url in _SOURCE.findall(added))
+
+
+def _name(path: str) -> str:
+    return path.rsplit("/", 1)[-1]
+
+
+def _has_manifest(lock: str, paths: list[str]) -> bool:
+    folder = lock[: -len(_name(lock))]
+    manifest = LOCKFILES[_name(lock)]
+    return any(p.startswith(folder) and _name(p) == manifest for p in paths)
 
 
 def collect(files: list[dict[str, Any]]) -> Changes:
@@ -115,32 +138,38 @@ def collect(files: list[dict[str, Any]]) -> Changes:
     unseen: list[str] = []
     owner: list[str] = []
     hidden = 0
+    paths = [str(entry["filename"]) for entry in files]
     for entry in files:
         path, status = str(entry["filename"]), str(entry["status"])
         previous = str(entry.get("previous_filename") or "")
         patch = entry.get("patch")
         if OWNER_PATHS.match(path) or OWNER_PATHS.match(previous):
             owner.append(path)
-        moved_only = status == "renamed" and entry.get("changes") == 0
         lines = patch.split("\n") if isinstance(patch, str) else []
         complete = (
             sum(line.startswith("+") for line in lines) == entry.get("additions")
             and sum(line.startswith("-") for line in lines) == entry.get("deletions")
             and bool(lines)
         )
-        lockfile = path.rsplit("/", 1)[-1] in LOCKFILES
-        if moved_only:
+        if _name(previous) in LOCKFILES:
+            unseen.append(path)  # it was never read, so moving it does not make it read
+        elif _name(path) in LOCKFILES:
+            # Only a lockfile that follows its manifest is left unread.
+            expected = status == "modified" and _has_manifest(path, paths)
+            if expected and complete and not _foreign_sources(patch):
+                omitted.append(path)
+            else:
+                unseen.append(path)
+        elif status == "renamed" and entry.get("changes") == 0:
             shown.append(f"File {path}: renamed from {previous}, content unchanged\n")
         elif not complete:
             unseen.append(path)
-        elif lockfile:
-            omitted.append(path)
-            if _foreign_sources(patch):
-                unseen.append(path)
         else:
             hidden += redact_text(patch)[1]
             origin = f", was {previous}" if previous else ""
             shown.append(f"File {path} ({status}{origin}):\n{patch}\n")
+    if shown and omitted:
+        shown.append(f"Lockfiles also changed, not shown: {', '.join(omitted)}\n")
     return Changes("".join(shown), omitted, unseen, owner, hidden)
 
 
