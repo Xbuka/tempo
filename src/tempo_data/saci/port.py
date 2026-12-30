@@ -46,10 +46,16 @@ def with_reserve(
     """
     try:
         return call(primary), primary
-    except DecisionUnavailableError:
+    except DecisionUnavailableError as first:
         if reserve is None:
             raise
-        return call(reserve), reserve
+        try:
+            return call(reserve), reserve
+        except DecisionAdapterError as exc:
+            # The report is published, so it says why both engines were asked and failed.
+            raise type(exc)(
+                f"{exc} (asked because the first engine gave no answer: {first})"
+            ) from exc
 
 
 @dataclass(frozen=True)

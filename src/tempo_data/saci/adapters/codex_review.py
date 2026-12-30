@@ -86,7 +86,7 @@ def _refuse_tool_use(events: str, *, finished: bool) -> None:
             continue
         if is_item and item not in _TEXT_ITEMS:
             raise DecisionAdapterError("codex tried to use a tool")
-        answered = answered or item == "agent_message"
+        answered = answered or (item == "agent_message" and event["type"] == "item.completed")
     if finished and not answered:
         raise DecisionAdapterError("codex reported no answer")
 
@@ -189,10 +189,12 @@ class CodexReviewAdapter(AgyReviewAdapter):
         # Always the folder that the probes prove closed.
         env["HOME"] = str((self.home or Path.home()).resolve())
         with tempfile.TemporaryDirectory(prefix="saci-codex-") as tmp:
-            workdir = Path(tmp) / "work"
+            # Resolved, so a temporary folder behind a link is probed under its real path.
+            root = Path(tmp).resolve()
+            workdir = root / "work"
             workdir.mkdir()
             self.check_lockdown(workdir, env)
-            schema_file, answer_file = Path(tmp) / "schema.json", Path(tmp) / "answer.json"
+            schema_file, answer_file = root / "schema.json", root / "answer.json"
             schema_file.write_text(json.dumps(_strict(schema)), encoding="utf-8")
             command = [
                 self.binary,

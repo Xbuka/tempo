@@ -16,7 +16,7 @@ from tempo_data.saci.adapters.codex_review import FEATURES_OFF, CodexReviewAdapt
 from tempo_data.saci.port import DecisionAdapterError
 
 RUBRIC = Path(__file__).resolve().parents[1] / "evals" / "saci" / "rubric.json"
-DIMS = ("architecture", "clarity", "cohesion", "tradeoffs")
+DIMS = tuple(dim["id"] for dim in load_rubric(RUBRIC)["dimensions"])
 
 
 def _answer() -> dict[str, Any]:
@@ -343,4 +343,23 @@ def test_a_tool_item_followed_by_a_hang_is_a_refusal(tmp_path) -> None:
         return codex(command, **kwargs)
 
     with pytest.raises(DecisionAdapterError, match="tried to use a tool"):
+        CodexReviewAdapter(home=tmp_path, run=run).ask("prompt", review._SCHEMA)
+
+
+def test_both_engines_failing_says_why_each_did(tmp_path) -> None:
+    code, out = _judge(tmp_path, _agy(tmp_path, 3), FakeCodex(sandbox=False))
+    assert code == proposal.EXIT_ERROR
+    assert "codex sandbox does not run" in out and "agy exited 3" in out
+
+
+def test_an_answer_that_only_started_is_no_answer(tmp_path) -> None:
+    codex = FakeCodex()
+
+    def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        done = codex(command, **kwargs)
+        if command[1] == "exec":
+            done.stdout = done.stdout.replace("item.completed", "item.started")
+        return done
+
+    with pytest.raises(DecisionAdapterError, match="no answer"):
         CodexReviewAdapter(home=tmp_path, run=run).ask("prompt", review._SCHEMA)
