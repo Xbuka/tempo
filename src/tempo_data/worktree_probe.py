@@ -514,7 +514,12 @@ def run_probe(
         child_env_full["HOME"] = str(sandbox)
         child_env_full["HKIT_BREW_BIN_DIR"] = str(sandbox / "brew-bin")
         child_env_full["HKIT_REPO"] = str(wt)
-        child_env_full.pop("HKIT_NO_WRAP", None)
+        # The child must not join the parent's trace or be wrapped again by a host shim.
+        for key in ("TRACEPARENT", "TRACESTATE", "HKIT_OTEL_JSONL"):
+            child_env_full.pop(key, None)
+        for key in ("ORCA_AGENT_SESSION_ID", "ORCA_RUN_ID"):
+            child_env_full.pop(key, None)
+        child_env_full["HKIT_NO_WRAP"] = "1"
         if "CARGO_TARGET_DIR" not in child_env_full:
             child_env_full["CARGO_TARGET_DIR"] = str(
                 repo / ".storage" / "harness" / "cargo-target" / label

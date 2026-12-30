@@ -84,13 +84,13 @@ def _fake_bin(tmp_path: Path) -> Path:
         '  "install-user ") mkdir -p "$HOME/.config/opencode/skills/hkit-orchestrate"'
         ' "$HOME/.claude/skills/hkit-reflect"; printf "default\\n"'
         ' > "$HOME/.config/opencode/skills/hkit-orchestrate/SKILL.md";;'
-        '  "run wrap") echo "child ran";;'
+        '  "child ") echo "child ran";;'
         "esac\n"
         "exit 0\n"
     )
     hkit.chmod(0o755)
     child = bin_dir / "child"
-    child.write_text(f'#!/bin/sh\nexec "{hkit}" run wrap\n')
+    child.write_text(f'#!/bin/sh\nexec "{hkit}" child\n')
     child.chmod(0o755)
     return bin_dir
 
@@ -165,7 +165,7 @@ def test_child_env_sandbox_and_skill_override(
     recorded = result.metadata["child_env"]
     wt_path = result.metadata["wt_dir"]
     assert recorded["HKIT_REPO"] == wt_path
-    assert recorded["HKIT_NO_WRAP"] == "UNSET"
+    assert recorded["HKIT_NO_WRAP"] == "1"
     assert str(sandbox.resolve()) in recorded["HKIT_BREW_BIN_DIR"]
     skill = sandbox / ".config" / "opencode" / "skills" / "hkit-orchestrate" / "SKILL.md"
     assert skill.read_text().strip().endswith("candidate")
@@ -368,7 +368,7 @@ def _fake_bin_with_receipt(tmp_path: Path, receipt: str) -> Path:
     )
     hkit.chmod(0o755)
     child = bin_dir / "child"
-    child.write_text(f'#!/bin/sh\nexec "{hkit}" run\n')
+    child.write_text(f'#!/bin/sh\nexec "{hkit}" child\n')
     child.chmod(0o755)
     return bin_dir
 
