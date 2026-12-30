@@ -1,0 +1,5 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>Xbuka/quilombo//renovate/default.json"],
+  "prBodyNotes": ["Contract: `TEM-M-V0.4`."]
+}
