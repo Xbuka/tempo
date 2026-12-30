@@ -84,7 +84,8 @@ def already_judged(statuses: list[dict[str, Any]], now: datetime) -> bool:
             continue
         if not str(status.get("description") or "").startswith(PREFIX):
             continue
-        if status.get("state") != "error":
+        # A run that died leaves "pending" behind, so both are retried later.
+        if status.get("state") not in ("error", "pending"):
             return True
         created = datetime.fromisoformat(str(status["created_at"]).replace("Z", "+00:00"))
         return now - created < RETRY_AFTER
@@ -111,13 +112,17 @@ def fetch_proposals(gh: GitHub, repo: str, pr: dict[str, Any], root: Path) -> in
     fresh = gh.get(f"repos/{repo}/pulls/{number}")
     if fresh["head"]["sha"] != sha or fresh["changed_files"] != len(files):
         raise PollError("the pull request moved or its file list is incomplete")
-    count = 0
+    count, seen = 0, set()
     for item in files:
         name = item["filename"]
         if item["status"] == "removed" or not _PROPOSAL.match(name):
             continue
         if not _SAFE_NAME.match(name):
             raise PollError("a proposal has an unsupported file name")
+        # The Mac's disk ignores case: two such names would overwrite each other.
+        if name.casefold() in seen:
+            raise PollError("two proposals differ only in letter case")
+        seen.add(name.casefold())
         target = root / name
         target.parent.mkdir(parents=True, exist_ok=True)
         text = gh.call(
@@ -178,7 +183,7 @@ def poll(gh: GitHub, repos: list[str], adapter: AgyReviewAdapter, now: datetime)
                 if already_judged(statuses, now):
                     continue
                 print(f"{repo}#{pr['number']}: {judge_pr(gh, repo, pr, rubric, adapter, login)}")
-            except PollError as exc:
+            except (PollError, OSError, ValueError, subprocess.SubprocessError) as exc:
                 print(f"{repo}#{pr['number']}: {exc}", file=sys.stderr)
                 failures += 1
     return 1 if failures else 0

@@ -80,6 +80,12 @@ def test_proposal_gets_a_comment_and_a_status(adapter, state) -> None:
     assert any(body.get("body", "").startswith(poll.MARKER) for _, body in gh.posted)
 
 
+def test_names_differing_only_in_case_never_pass() -> None:
+    gh, adapter = FakeGitHub(["docs/adr/A.md", "docs/adr/a.md"]), FakeAdapter()
+    assert poll.poll(gh, [REPO], adapter, NOW) == 1
+    assert "success" not in _states(gh) and adapter.calls == 0
+
+
 def test_pr_without_proposal_passes_without_agy() -> None:
     gh, adapter = FakeGitHub(["src/x.py"]), FakeAdapter()
     poll.poll(gh, [REPO], adapter, NOW)
@@ -109,6 +115,7 @@ def _status(state: str, description: str, age: timedelta = timedelta()) -> dict[
         (_status("success", "No proposal in this PR"), False),
         (_status("error", "mac: not judged"), True),
         (_status("error", "mac: not judged", timedelta(hours=2)), False),
+        (_status("pending", "mac: judging", timedelta(hours=2)), False),
     ],
 )
 def test_already_judged(status, judged) -> None:

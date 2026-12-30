@@ -79,9 +79,10 @@ def check_settings(home: Path) -> None:
         allowed = (settings.get("permissions") or {}).get("allow")
         mode = settings.get("toolPermission")
         extensions = settings.get("hooks") or settings.get("mcpServers")
+        outside = settings.get("allowNonWorkspaceAccess")
     except (OSError, ValueError, AttributeError) as exc:
         raise DecisionAdapterError("cannot read the agy settings") from exc
-    if allowed or mode not in _SAFE_TOOL_PERMISSIONS or extensions:
+    if allowed or mode not in _SAFE_TOOL_PERMISSIONS or extensions or outside:
         raise DecisionAdapterError(
             "agy settings pre-approve tools or load hooks or MCP servers; "
             "the judge does not run untrusted text with them"

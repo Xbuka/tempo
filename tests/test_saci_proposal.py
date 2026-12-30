@@ -102,6 +102,7 @@ def test_missing_empty_or_oversized_input_never_approves(tmp_path, text) -> None
         {"permissions": {"allow": ["command(*)"]}},
         {"toolPermission": "always-proceed"},
         {"mcpServers": {"x": {}}},
+        {"allowNonWorkspaceAccess": True},
     ],
 )
 def test_preapproved_tools_never_approve(tmp_path, value) -> None:
