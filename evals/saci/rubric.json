@@ -65,7 +65,7 @@
       "params": {
         "criteria": {
           "true": "No automatic action, or each one is refused when a signal it needs is missing, pending, skipped or unreadable, and that case is stated and testable. Judge fail_closed ONLY: return true when a snippet only exhibits an unrelated naming, cohesion, layer or trade-off defect.",
-          "false": "Concrete fail-open gap: an automatic action is guarded only against the bad signal (for example it refuses a red check) so that an absent, pending, skipped or unreadable one lets it proceed, its test oracle covers only the bad signal, or a check switches itself off."
+          "false": "Concrete fail-open gap: an automatic action is guarded only against the bad signal (for example it refuses a red check) so that an absent, pending, skipped or unreadable one lets it proceed, its test oracle covers only the bad signal, an error is swallowed and the run goes on as if it had passed, or a check switches itself off."
         }
       },
       "threshold": 0.9
