@@ -122,3 +122,12 @@ def test_missing_binary_never_approves(tmp_path) -> None:
     args = ["--rubric", str(RUBRIC), "--proposals", str(root), "--out", str(out)]
     code = proposal.main([*args, "--agy-bin", str(tmp_path / "no-agy")])
     assert code == proposal.EXIT_ERROR
+
+
+def test_model_links_are_neutralised_and_the_rubric_is_recorded(tmp_path) -> None:
+    code, out = _run(tmp_path, FakeAgy(_answer(critical=["![x](https://example.com/p)"])))
+    assert code == proposal.EXIT_FAIL
+    assert "![x](" not in out
+    rubric = "\n".join(proposal.render_rubric(load_rubric(RUBRIC)))
+    assert all(f"| {dim} |" in rubric for dim in DIMS)
+    assert "<details>" in rubric and "</details>" in rubric
