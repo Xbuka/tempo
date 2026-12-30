@@ -13,6 +13,7 @@ dependencies = [
 ]
 
 [project.scripts]
+tempo-backup-split = "tempo_data.backup.split:main"
 tempo-baselines = "tempo_data.baselines:main"
 tempo-dream = "tempo_data.dream:main"
 tempo-feature-usage = "tempo_data.feature_usage:main"

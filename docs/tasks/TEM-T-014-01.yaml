@@ -1,0 +1,34 @@
+schema_version: task/1
+id: TEM-T-014-01
+spec: TEM-S-014
+milestone: TEM-M-V1.0
+repo: tempo
+title: Add tempo-backup-split
+objective: Stage raw and run_record upload sets with manifests from read-only sources, with no network.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: src/tempo_data/backup/split.py
+    symbol: split
+    kind: file_new
+touch:
+  - src/tempo_data/backup/__init__.py
+  - src/tempo_data/backup/sources.py
+  - src/tempo_data/backup/sqlite_export.py
+  - src/tempo_data/backup/records.py
+  - src/tempo_data/backup/split.py
+  - tests/test_backup_split.py
+  - pyproject.toml
+  - docs/specs/TEM-S-014-backup-local-split.yaml
+  - docs/tasks/TEM-T-014-01.yaml
+  - docs/milestones/v1.0.yaml
+tests_frozen: []
+verify_commands:
+  - uv run ruff format --check .
+  - uv run ruff check .
+  - uv run pytest -q tests/test_backup_split.py
+done_when: The split tests pass and contract validation passes.
+max_diff_lines: 750
+updated: "2026-12-30"

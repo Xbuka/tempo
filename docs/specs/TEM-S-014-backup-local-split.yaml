@@ -1,0 +1,42 @@
+schema_version: spec/1
+id: TEM-S-014
+repo: tempo
+app: mefisto
+milestone: TEM-M-V1.0
+title: Split agent data into raw and run_record upload sets
+why: Agent data lives only on the Mac, and the upload job needs to know what is new and which records CI may read.
+delivery: implemented-unverified
+risk_class: high
+owner_only: false
+depends_on:
+  - TEM-S-004
+in_scope:
+  - Read-only collection of JSONL logs, files and SQLite stores, sending only what is new since the confirmed state
+  - Record validation against run_record/1 and a secret and home path scan, with failures kept in the raw class
+  - One encrypted-later manifest per class, with a records batch even when empty
+out_of_scope:
+  - Network, signing, encryption, launchd, daily caps and alerts
+  - Running on the Mac
+anchors:
+  - path: src/tempo_data/backup/split.py
+    symbol: split
+    kind: file_new
+verify_layers:
+  - unit
+  - security
+acs:
+  - id: AC-1
+    layer: unit
+    statement: A second split after confirm stages nothing, and changed JSONL or SQLite data stages only the increment
+    oracle: pytest on synthetic stores
+    recipe: uv run pytest -q tests/test_backup_split.py
+    threshold: "100% pass"
+  - id: AC-2
+    layer: security
+    statement: A record with a secret, home path or invalid shape never enters the records class, and sources are not modified
+    oracle: pytest compares manifests and source checksums
+    recipe: uv run pytest -q tests/test_backup_split.py
+    threshold: "100% pass"
+tasks:
+  - TEM-T-014-01
+updated: "2026-12-30"

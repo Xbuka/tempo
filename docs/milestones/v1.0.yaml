@@ -1,0 +1,33 @@
+schema_version: milestone/1
+id: TEM-M-V1.0
+version: v1.0
+kind: improvement
+repo: tempo
+scope: global
+parent_milestone: LAG-M-V1.0
+title: Agent Data Backup off the Mac
+objective: Keep an encrypted, create-only copy of agent data off the Mac and feed run records to hosted CI (LAG-ADR-011, 012 and 017).
+depends_on:
+  - TEM-M-V0.4
+in_scope:
+  - Local split into raw and run_record upload sets (TEM-S-014)
+out_of_scope:
+  - Signing, encryption, upload and schedule, which get their own spec
+exit_criteria:
+  - id: EC-1
+    statement: The split stages only new data and no dirty record reaches the records class
+    metric: backup_split_tests_pass
+    threshold: "100%"
+    proof: uv run pytest tests/test_backup_split.py
+nfr_tradeoffs:
+  improves:
+    - Agent data can survive the loss of the Mac once upload exists
+  degrades:
+    - A state file to keep and a plaintext staging directory to clean up
+  mitigation: Staging is owner-only and a lost state file only causes data to be sent again.
+specs:
+  - TEM-S-014
+status: active
+related:
+  - docs/intent.md
+updated: "2026-12-30"

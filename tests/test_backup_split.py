@@ -1,0 +1,211 @@
+"""Local split of the agent data backup (TEM-S-014, LAG-ADR-011/012)."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from tempo_data.backup.sources import Source, load_sources
+from tempo_data.backup.split import confirm, main, split
+
+
+def _record(command: str = "uv run pytest -q", **extra: object) -> dict:
+    record = {
+        "schema_version": "run_record/1",
+        "record_id": "run-abcdef1-1",
+        "repo": "tempo",
+        "sha": "abcdef1",
+        "workflow": "local",
+        "attempt": 1,
+        "agent": "claude",
+        "provider": "none",
+        "model": "none",
+        "started_at": None,
+        "finished_at": None,
+        "cost": {"tokens_in": 0, "tokens_out": 0, "usd": 0},
+        "acceptance": {"command": command, "exit_code": 0, "sha256": "0" * 64},
+        "verdict": "pass",
+        "artifacts": [],
+    }
+    return record | extra
+
+
+def _tree(root: Path) -> dict[str, str]:
+    return {
+        str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(root.rglob("*"))
+        if p.is_file()
+    }
+
+
+def _manifest(out: Path, name: str) -> dict:
+    return json.loads((out / name / "manifest.json").read_text())
+
+
+def _payloads(out: Path, name: str) -> list[tuple[dict, bytes]]:
+    return [(e, (out / name / e["payload"]).read_bytes()) for e in _manifest(out, name)["entries"]]
+
+
+class Lab:
+    def __init__(self, tmp_path: Path) -> None:
+        self.tmp = tmp_path
+        self.logs = tmp_path / "logs"
+        self.logs.mkdir()
+        self.records = tmp_path / "records"
+        self.records.mkdir()
+        self.db = tmp_path / "store.db"
+        self.state = tmp_path / "state.json"
+        self.runs = 0
+        self.sources = [
+            Source("claude", "jsonl", self.logs, "**/*.jsonl"),
+            Source("opencode", "sqlite_rows", self.db),
+        ]
+
+    def sql(self, *statements: str) -> None:
+        conn = sqlite3.connect(self.db)
+        with conn:
+            for statement in statements:
+                conn.execute(statement)
+        conn.close()
+
+    def split(self) -> tuple[Path, dict]:
+        self.runs += 1
+        out = self.tmp / f"staging{self.runs}"
+        return out, split(self.sources, [self.records], self.state, out)
+
+
+@pytest.fixture
+def lab(tmp_path: Path) -> Lab:
+    return Lab(tmp_path)
+
+
+def test_jsonl_sends_segments_and_a_new_generation_after_rewrite(lab: Lab) -> None:
+    log = lab.logs / "a.jsonl"
+    log.write_bytes(b'{"n":1}\n{"half')
+    out, _ = lab.split()
+    assert [d for _, d in _payloads(out, "raw")] == [b'{"n":1}\n']
+
+    # Not confirmed yet: the same data is planned again.
+    again, _ = lab.split()
+    assert [d for _, d in _payloads(again, "raw")] == [b'{"n":1}\n']
+    confirm(lab.state, again)
+
+    log.write_bytes(b'{"n":1}\n{"n":2}\n')
+    out, _ = lab.split()
+    [(entry, data)] = _payloads(out, "raw")
+    assert (data, entry["offset"], entry["generation"], entry["order"]) == (b'{"n":2}\n', 8, 0, 1)
+    confirm(lab.state, out)
+    assert lab.split()[1]["raw"] == 0
+
+    log.write_bytes(b'{"n":9}\n')
+    out, _ = lab.split()
+    [(entry, data)] = _payloads(out, "raw")
+    assert (data, entry["offset"], entry["generation"], entry["order"]) == (b'{"n":9}\n', 0, 1, 0)
+
+
+def test_sqlite_sends_one_full_copy_then_only_changed_rows(lab: Lab) -> None:
+    lab.sql(
+        "CREATE TABLE m (id INTEGER PRIMARY KEY, body TEXT, raw BLOB)",
+        "CREATE TABLE k (a TEXT, b TEXT, PRIMARY KEY (a, b)) WITHOUT ROWID",
+        "INSERT INTO m VALUES (1, 'one', x'00ff'), (2, 'two', NULL)",
+        "INSERT INTO k VALUES ('x', 'y')",
+    )
+    before = hashlib.sha256(lab.db.read_bytes()).hexdigest()
+    out, _ = lab.split()
+    [(entry, data)] = _payloads(out, "raw")
+    assert entry["kind"] == "sqlite_full" and data.startswith(b"SQLite format 3")
+    assert hashlib.sha256(lab.db.read_bytes()).hexdigest() == before
+    confirm(lab.state, out)
+    assert lab.split()[1]["raw"] == 0
+
+    lab.sql("UPDATE m SET body = 'TWO' WHERE id = 2", "INSERT INTO k VALUES ('x', 'z')")
+    out, _ = lab.split()
+    [(entry, data)] = _payloads(out, "raw")
+    changed = [json.loads(line) for line in data.splitlines()]
+    assert entry["kind"] == "sqlite_rows" and entry["order"] == 1
+    assert [(c["table"], c["key"]) for c in changed] == [("k", ["x", "z"]), ("m", [2])]
+    confirm(lab.state, out)
+
+    lab.sql("ALTER TABLE m ADD COLUMN extra TEXT")
+    out, _ = lab.split()
+    [(entry, _)] = _payloads(out, "raw")
+    assert (entry["kind"], entry["generation"]) == ("sqlite_full", 1)
+
+
+@pytest.mark.parametrize(
+    ("record", "reason"),
+    [
+        (_record(command="pytest /" + "Users/someone/x"), "home_path"),
+        (_record(command="cat ~/.netrc"), "home_path"),
+        (_record(command="deploy ghp_" + "a" * 20), "secret"),
+        (_record(agent="someone@example.com"), "secret"),
+        (_record(unknown=1), "schema"),
+        ("not json {", "not_json"),
+    ],
+)
+def test_dirty_record_goes_to_raw_only(lab: Lab, record: object, reason: str) -> None:
+    text = record if isinstance(record, str) else json.dumps(record)
+    (lab.records / "secret-name.json").write_text(text)
+    out, summary = lab.split()
+    assert summary["rejected"] == {reason: 1} and summary["run_record"] == 0
+    assert [e["source"] for e, _ in _payloads(out, "raw")] == ["rejected_record"]
+    manifest = (out / "run_record" / "manifest.json").read_text()
+    assert "secret-name" not in manifest and json.loads(manifest)["rejected"] == 1
+
+
+def test_clean_record_is_sent_once_and_the_batch_exists_when_empty(lab: Lab) -> None:
+    (lab.records / "r.json").write_text(json.dumps(_record()))
+    out, summary = lab.split()
+    assert summary["run_record"] == 1 and summary["raw"] == 0
+    assert _manifest(out, "run_record")["last_raw_confirmed"] is None
+    confirm(lab.state, out, last_raw={"at": "2026-12-30T00:00:00Z", "bytes": 10})
+    out, summary = lab.split()
+    assert summary["run_record"] == 0
+    assert _manifest(out, "run_record")["entries"] == []
+    assert _manifest(out, "run_record")["last_raw_confirmed"]["bytes"] == 10
+
+
+def test_sources_are_untouched_and_links_are_not_followed(lab: Lab) -> None:
+    (lab.logs / "a.jsonl").write_text("{}\n")
+    outside = lab.tmp / "outside.jsonl"
+    outside.write_text("{}\n")
+    (lab.logs / "link.jsonl").symlink_to(outside)
+    (lab.records / "r.json").write_text(json.dumps(_record()))
+    before = _tree(lab.logs), _tree(lab.records)
+    out, summary = lab.split()
+    assert [e["path"] for e, _ in _payloads(out, "raw")] == ["a.jsonl"]
+    assert (_tree(lab.logs), _tree(lab.records)) == before
+    assert summary["missing_sources"] == ["opencode"]
+    assert (out.stat().st_mode & 0o077) == 0
+
+
+def test_staging_over_a_source_is_refused(lab: Lab) -> None:
+    with pytest.raises(ValueError, match="overlaps"):
+        split(lab.sources, [], lab.state, lab.logs / "staging")
+
+
+def test_cli_prints_counts_without_paths(
+    lab: Lab, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    (lab.logs / "a.jsonl").write_text("{}\n")
+    lab.db.write_text("not a database")
+    config = tmp_path / "sources.json"
+    entries = [
+        {"name": s.name, "kind": s.kind, "root": str(s.root), "pattern": s.pattern}
+        for s in lab.sources
+    ]
+    entries += [
+        {"name": n, "kind": "files", "root": str(tmp_path / "absent")}
+        for n in ("pi", "antigravity_brain")
+    ]
+    config.write_text(json.dumps(entries))
+    assert len(load_sources(config)) == 4
+    out = tmp_path / "cli-staging"
+    args = ["--sources", str(config), "--state", str(lab.state), "--out-dir", str(out)]
+    assert main(args) == 1  # the broken store is reported, the rest is staged
+    printed = capsys.readouterr().out
+    assert json.loads(printed)["raw"] == 1 and str(tmp_path) not in printed
