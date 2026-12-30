@@ -89,7 +89,7 @@ def _start_mock_server(
 
 
 def test_registry_and_protocol_conformance() -> None:
-    assert PROVIDERS == ("gemini-decisions", "jev", "local-engine", "command", "gemini-review")
+    assert PROVIDERS == ("gemini-decisions", "jev", "local-engine", "command", "agy")
     assert isinstance(build_decision_adapter("gemini-decisions"), GeminiDecisionsAdapter)
     assert isinstance(
         build_decision_adapter("jev", endpoint="http://127.0.0.1:9999/eval"),

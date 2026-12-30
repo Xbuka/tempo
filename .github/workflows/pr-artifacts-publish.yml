@@ -17,9 +17,11 @@ on:
 
 permissions: {}
 
+# A comment that is not a review gets its own group, and only a pull_request event cancels a
+# running publish: otherwise any comment could drop the run that is waiting for checks.
 concurrency:
-  group: pr-artifacts-publish-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
-  cancel-in-progress: true
+  group: pr-artifacts-publish-${{ github.event_name == 'issue_comment' && !contains(github.event.comment.body, 'Reviewed SHA') && github.run_id || github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   publish:
@@ -48,7 +50,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Xbuka/quilombo
-          ref: f37116bda1eb9b43c94a637921aaed4c4bd9b77b
+          ref: 7576f60fb8835a8c13f6f7520be2e8705f71bda1
           persist-credentials: false
           sparse-checkout: |
             scripts
