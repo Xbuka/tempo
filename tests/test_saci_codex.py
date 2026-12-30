@@ -311,3 +311,36 @@ def test_a_denied_tool_followed_by_a_hang_is_not_taken_to_the_reserve(tmp_path) 
 
     code, out = _judge(tmp_path, AgyReviewAdapter(home=tmp_path, run=hang), codex)
     assert code == proposal.EXIT_ERROR and "not allowed" in out and codex.calls == []
+
+
+@pytest.mark.parametrize("name", ["home", "codex"])
+def test_nothing_is_sent_when_one_probed_folder_can_be_written(tmp_path, name) -> None:
+    (tmp_path / ".codex").mkdir()
+    open_folder = tmp_path if name == "home" else tmp_path / ".codex"
+    codex = FakeCodex()
+
+    def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if command[1] == "sandbox" and command[-3] == "-c":
+            target = Path(command[-1])
+            if target.parent == open_folder:
+                target.write_text("x")
+                return _done(command, 0)
+        return codex(command, **kwargs)
+
+    with pytest.raises(DecisionAdapterError, match="can write"):
+        CodexReviewAdapter(home=tmp_path, run=run).ask("prompt", review._SCHEMA)
+    assert codex.runs == []
+    assert not list(tmp_path.rglob(".saci-write-*"))
+
+
+def test_a_tool_item_followed_by_a_hang_is_a_refusal(tmp_path) -> None:
+    codex = FakeCodex()
+    item = b'{"type": "item.completed", "item": {"type": "command_execution"}}\n{"ty'
+
+    def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if command[1] == "exec":
+            raise subprocess.TimeoutExpired(command, 1, output=item)
+        return codex(command, **kwargs)
+
+    with pytest.raises(DecisionAdapterError, match="tried to use a tool"):
+        CodexReviewAdapter(home=tmp_path, run=run).ask("prompt", review._SCHEMA)

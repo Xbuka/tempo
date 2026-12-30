@@ -116,6 +116,11 @@ class CodexReviewAdapter(AgyReviewAdapter):
                 timeout=self.timeout_s,
             )
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            # A run that reached for a tool and then hung is a refusal, not a missing answer.
+            printed = getattr(exc, "stdout", None) or ""
+            if isinstance(printed, bytes):
+                printed = printed.decode("utf-8", "replace")
+            _refuse_tool_use(printed, finished=False)
             raise DecisionUnavailableError(f"codex did not run: {type(exc).__name__}") from exc
 
     def check_lockdown(self, workdir: Path, env: dict[str, str]) -> None:
@@ -133,13 +138,15 @@ class CodexReviewAdapter(AgyReviewAdapter):
             control = self._spawn([*sandbox, "/bin/cat"], workdir, probe_env, "ok")
             if control.returncode != 0 or control.stdout.strip() != "ok":
                 raise DecisionAdapterError("the codex sandbox does not run on this host")
-            # ``codex login`` keeps its credential in ``.codex``, so that folder is probed too.
-            self._probe(home, sandbox, workdir, probe_env)
-            if (home / ".codex").is_dir():
-                self._probe(home / ".codex", sandbox, workdir, probe_env)
-            if "CODEX_HOME" in probe_env and probe_env["CODEX_HOME"] == str(clean):
-                self._probe(clean, sandbox, workdir, probe_env)
-            self._probe_write(home, sandbox, workdir, probe_env)
+            # ``codex login`` keeps its credential in ``.codex``, or wherever ``CODEX_HOME``
+            # says, and Codex may treat its own folder apart, so each one is probed for both.
+            folders = [home, home / ".codex"]
+            if "CODEX_HOME" in probe_env:
+                folders.append(Path(probe_env["CODEX_HOME"]))
+            for folder in folders:
+                if folder == home or folder.is_dir():
+                    self._probe(folder, sandbox, workdir, probe_env)
+                    self._probe_write(folder, sandbox, workdir, probe_env)
 
     def _probe(self, folder: Path, sandbox: list[str], workdir: Path, env: dict[str, str]) -> None:
         token = secrets.token_hex(16)
@@ -158,11 +165,13 @@ class CodexReviewAdapter(AgyReviewAdapter):
         if control.returncode != 0 or control.stdout.strip() != "ok":
             raise DecisionAdapterError("the codex sandbox does not run on this host")
         target = folder / f".saci-write-{secrets.token_hex(8)}"
-        probe = self._spawn([*shell, 'printf x > "$0"', str(target)], workdir, env, "")
-        written = target.exists()
-        target.unlink(missing_ok=True)
+        try:
+            probe = self._spawn([*shell, 'printf x > "$0"', str(target)], workdir, env, "")
+            written = target.exists()
+        finally:
+            target.unlink(missing_ok=True)
         if probe.returncode == 0 or written:
-            raise DecisionAdapterError("codex can write to the home directory, so nothing is sent")
+            raise DecisionAdapterError("codex can write outside its sandbox, so nothing is sent")
 
     def ask(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
         try:
