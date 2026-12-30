@@ -177,7 +177,7 @@ class AgyReviewAdapter:
                     check=False,
                     timeout=self.timeout_s,
                 )
-        except (OSError, subprocess.SubprocessError) as exc:
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
             raise DecisionAdapterError(f"agy did not run: {type(exc).__name__}") from exc
         if done.returncode != 0:
             raise DecisionAdapterError(f"agy exited {done.returncode}")
