@@ -24,7 +24,7 @@ nfr_tradeoffs:
     - Agent data can survive the loss of the Mac once upload exists
   degrades:
     - A state file to keep and a plaintext staging directory to clean up
-  mitigation: Staging is owner-only and a lost state file only causes data to be sent again.
+  mitigation: Staging is owner-only, and each batch names the last confirmed one so a restore can ignore unconfirmed uploads.
 specs:
   - TEM-S-014
 status: active

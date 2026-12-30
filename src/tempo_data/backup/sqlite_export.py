@@ -57,9 +57,18 @@ def schema_hash(db_path: Path) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _text(value: bytes) -> str | bytes:
+    """Keep TEXT that is not UTF-8 as bytes instead of failing the whole store."""
+    try:
+        return value.decode("utf-8")
+    except UnicodeDecodeError:
+        return value
+
+
 def rows(db_path: Path) -> Iterator[tuple[str, str, str]]:
     """Yield (table, row key, row as one JSON line) for every ordinary table."""
     conn = sqlite3.connect(f"{db_path.as_uri()}?mode=ro", uri=True)
+    conn.text_factory = _text
     try:
         for table, sql in _tables(conn):
             info = conn.execute(f"PRAGMA table_info({_quote(table)})").fetchall()

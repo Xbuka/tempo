@@ -12,12 +12,14 @@ import hashlib
 import json
 import os
 import sys
+import uuid
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from tempo_data.backup import sqlite_export
-from tempo_data.backup.records import RecordGate
+from tempo_data.backup.records import RecordGate, Rejected
 from tempo_data.backup.sources import Source, load_sources
 from tempo_data.medallion import DEFAULT_SCHEMAS_DIR
 
@@ -45,7 +47,8 @@ def _digest(data: bytes) -> str:
 def load_state(path: Path) -> dict[str, Any]:
     """Read confirmed state; a missing file means nothing was uploaded yet."""
     if not path.exists():
-        return {"files": {}, "records": [], "last_raw_confirmed": None}
+        state: dict[str, Any] = {"files": {}, "raw_records": [], "records": []}
+        return state | {"last_raw_confirmed": None, "last_batch": {}}
     return json.loads(path.read_text(encoding="utf-8"))
 
 
@@ -78,8 +81,12 @@ class _Splitter:
         self.state = state
         self.sets = {name: _Set(out / name) for name in CLASSES}
         self.files: dict[str, Any] = {}  # state updates, applied only on confirm
-        self.records: list[str] = []
+        self.records: dict[str, list[str]] = {name: [] for name in CLASSES}
         self.errors: dict[str, int] = {}
+
+    def _error(self, exc: BaseException | str, count: int = 1) -> None:
+        name = exc if isinstance(exc, str) else type(exc).__name__
+        self.errors[name] = self.errors.get(name, 0) + count
 
     def _emit(
         self, source: Source, rel: str, data: bytes, offset: int, new: dict[str, Any]
@@ -98,9 +105,15 @@ class _Splitter:
     def jsonl(self, source: Source, rel: str, path: Path) -> None:
         old = self.state["files"].get(f"{source.name}:{rel}")
         data = path.read_bytes()
-        data = data[: data.rfind(b"\n") + 1]  # a half-written last line waits
+        end = data.rfind(b"\n") + 1
+        try:
+            json.loads(data[end:])  # a complete last line without newline is data
+        except (ValueError, RecursionError):
+            data = data[:end]  # a half-written last line waits
         offset = generation = order = 0
-        if old:
+        if old and "prefix_sha256" not in old:  # the source changed kind
+            generation = old["generation"] + 1
+        elif old:
             generation, offset, order = old["generation"], old["offset"], old["order"] + 1
             if len(data) < offset or _digest(data[:offset]) != old["prefix_sha256"]:
                 generation, offset, order = generation + 1, 0, 0  # rotated or truncated
@@ -123,7 +136,7 @@ class _Splitter:
         old = self.state["files"].get(f"{source.name}:{rel}")
         with sqlite_export.snapshot(path) as copy:
             schema = sqlite_export.schema_hash(copy)
-            full = old is None or old.get("schema") != schema
+            full = old is None or old.get("schema") != schema or "rows" not in old
             seen: dict[str, str] = {}
             changed: list[str] = []
             for table, key, line in sqlite_export.rows(copy):
@@ -150,6 +163,8 @@ class _Splitter:
         """Split one source; return False when it is absent on this machine."""
         if not source.root.exists():
             return False
+        if unseen := source.blind_spots():
+            self._error("unreadable_or_linked_directory", unseen)
         for rel, path in source.files():
             try:
                 if source.kind == "jsonl":
@@ -162,36 +177,44 @@ class _Splitter:
                 else:
                     self.whole_file(source, rel, path.read_bytes(), "file")
             except Exception as exc:  # one bad file must not stop the backup
-                name = type(exc).__name__
-                self.errors[name] = self.errors.get(name, 0) + 1
+                self._error(exc)
         return True
 
     def run_records(self, directories: list[Path], gate: RecordGate) -> dict[str, int]:
-        sent = set(self.state["records"])
         rejected: dict[str, int] = {}
         for directory in directories:
             for path in sorted(directory.glob("*.json")):
                 if path.is_symlink() or not path.is_file():
                     continue
-                data = path.read_bytes()
-                digest = _digest(data)
-                if digest in sent:
-                    continue
-                sent.add(digest)
-                self.records.append(digest)
-                reason = gate.reject_reason(data)
-                fields = {"generation": 0, "offset": 0, "order": 0}
-                if reason is None:
-                    # The file name is free text, so CI sees only the content hash.
-                    self.sets["run_record"].add(
-                        data, source="run_record", path=digest, kind="record", **fields
-                    )
-                else:
-                    rejected[reason] = rejected.get(reason, 0) + 1
-                    self.sets["raw"].add(
-                        data, source="rejected_record", path=path.name, kind="file", **fields
-                    )
+                try:
+                    self.record(path, gate, rejected)
+                except Exception as exc:  # one bad record must not stop the backup
+                    self._error(exc)
         return rejected
+
+    def record(self, path: Path, gate: RecordGate, rejected: dict[str, int]) -> None:
+        """The whole record goes to raw; only the gated copy goes to the records class."""
+        data = path.read_bytes()
+        digest = _digest(data)
+        fields = {"generation": 0, "offset": 0, "order": 0}
+        new_raw = digest not in self.state["raw_records"] + self.records["raw"]
+        new_clean = digest not in self.state["records"] + self.records["run_record"]
+        if new_raw:
+            self.sets["raw"].add(data, source="record", path=path.name, kind="file", **fields)
+            self.records["raw"].append(digest)
+        if not new_clean:
+            return
+        try:
+            clean = gate.clean(data)
+        except Rejected as exc:
+            if new_raw:
+                rejected[str(exc)] = rejected.get(str(exc), 0) + 1
+            return
+        # The file name is free text, so CI sees only the content hash.
+        self.sets["run_record"].add(
+            clean, source="run_record", path=digest, kind="record", **fields
+        )
+        self.records["run_record"].append(digest)
 
 
 def split(
@@ -205,7 +228,10 @@ def split(
     if out_dir.exists() and any(out_dir.iterdir()):
         raise ValueError("staging directory is not empty")
     resolved = out_dir.resolve()
+    state_file = state_path.resolve()
     for root in [s.root for s in sources] + record_dirs:
+        if state_file.is_relative_to(root.resolve()):
+            raise ValueError("state file overlaps a source")
         if resolved.is_relative_to(root.resolve()) or root.resolve().is_relative_to(resolved):
             raise ValueError("staging directory overlaps a source")
     out_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -213,15 +239,26 @@ def split(
     splitter = _Splitter(state, out_dir)
     missing = [s.name for s in sources if not splitter.source(s)]
     gate = RecordGate(schemas_dir / "run_record.schema.json")
+    missing += ["run_records" for d in record_dirs if not d.is_dir()]
     rejected = splitter.run_records([d for d in record_dirs if d.is_dir()], gate)
+    # A batch names the last confirmed one, so a restore can follow that chain and skip
+    # batches whose upload was never confirmed.
+    batch = uuid.uuid4().hex
+    created = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     for name, group in splitter.sets.items():
         manifest: dict[str, Any] = {"schema_version": "backup_manifest/1", "class": name}
+        manifest |= {"batch": batch, "created_at": created}
+        manifest["previous_batch"] = state["last_batch"].get(name)
         manifest["entries"] = [asdict(e) for e in group.entries]
         if name == "run_record":  # written even when empty, so CI can see a stale bucket
             manifest["last_raw_confirmed"] = state["last_raw_confirmed"]
             manifest["rejected"] = sum(rejected.values())
+            manifest["errors"] = splitter.errors
+            manifest["missing_sources"] = missing
         write_json(group.directory / MANIFEST, manifest)
-    write_json(out_dir / "pending.json", {"files": splitter.files, "records": splitter.records})
+    pending = {"batch": batch, "files": splitter.files}
+    pending |= {"raw_records": splitter.records["raw"], "records": splitter.records["run_record"]}
+    write_json(out_dir / "pending.json", pending)
     return {
         "raw": len(splitter.sets["raw"].entries),
         "raw_bytes": sum(e.length for e in splitter.sets["raw"].entries),
@@ -232,12 +269,21 @@ def split(
     }
 
 
-def confirm(state_path: Path, out_dir: Path, last_raw: dict[str, Any] | None = None) -> None:
-    """Fold a staged split into the confirmed state, after the provider confirmed it all."""
+def confirm(
+    state_path: Path,
+    out_dir: Path,
+    classes: tuple[str, ...] = CLASSES,
+    last_raw: dict[str, Any] | None = None,
+) -> None:
+    """Fold the classes the provider fully confirmed into the state, one class at a time."""
     pending = json.loads((out_dir / "pending.json").read_text(encoding="utf-8"))
     state = load_state(state_path)
-    state["files"].update(pending["files"])
-    state["records"] = sorted(set(state["records"]) | set(pending["records"]))
+    if "raw" in classes:
+        state["files"].update(pending["files"])
+        state["raw_records"] = sorted(set(state["raw_records"]) | set(pending["raw_records"]))
+    if "run_record" in classes:
+        state["records"] = sorted(set(state["records"]) | set(pending["records"]))
+    state["last_batch"] |= {name: pending["batch"] for name in classes}
     if last_raw is not None:
         state["last_raw_confirmed"] = last_raw
     state_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -256,7 +302,7 @@ def main(argv: list[str] | None = None) -> int:
         records = [Path(os.environ["TEMPO_RUN_RECORDS_DIR"])]
     try:
         summary = split(load_sources(args.sources), records, args.state, args.out_dir)
-    except (OSError, ValueError, KeyError) as exc:
+    except Exception as exc:  # the class only: a message or traceback can hold a path
         print(f"HG-BACKUP-SPLIT: {type(exc).__name__}", file=sys.stderr)
         return 2
     print(json.dumps(summary, sort_keys=True))

@@ -152,7 +152,7 @@ def test_dirty_record_goes_to_raw_only(lab: Lab, record: object, reason: str) ->
     (lab.records / "secret-name.json").write_text(text)
     out, summary = lab.split()
     assert summary["rejected"] == {reason: 1} and summary["run_record"] == 0
-    assert [e["source"] for e, _ in _payloads(out, "raw")] == ["rejected_record"]
+    assert [d.decode() for _, d in _payloads(out, "raw")] == [text]
     manifest = (out / "run_record" / "manifest.json").read_text()
     assert "secret-name" not in manifest and json.loads(manifest)["rejected"] == 1
 
@@ -160,7 +160,7 @@ def test_dirty_record_goes_to_raw_only(lab: Lab, record: object, reason: str) ->
 def test_clean_record_is_sent_once_and_the_batch_exists_when_empty(lab: Lab) -> None:
     (lab.records / "r.json").write_text(json.dumps(_record()))
     out, summary = lab.split()
-    assert summary["run_record"] == 1 and summary["raw"] == 0
+    assert summary["run_record"] == 1 and summary["raw"] == 1
     assert _manifest(out, "run_record")["last_raw_confirmed"] is None
     confirm(lab.state, out, last_raw={"at": "2026-12-30T00:00:00Z", "bytes": 10})
     out, summary = lab.split()
@@ -177,7 +177,7 @@ def test_sources_are_untouched_and_links_are_not_followed(lab: Lab) -> None:
     (lab.records / "r.json").write_text(json.dumps(_record()))
     before = _tree(lab.logs), _tree(lab.records)
     out, summary = lab.split()
-    assert [e["path"] for e, _ in _payloads(out, "raw")] == ["a.jsonl"]
+    assert [e["path"] for e, _ in _payloads(out, "raw")] == ["a.jsonl", "r.json"]
     assert (_tree(lab.logs), _tree(lab.records)) == before
     assert summary["missing_sources"] == ["opencode"]
     assert (out.stat().st_mode & 0o077) == 0
@@ -209,3 +209,66 @@ def test_cli_prints_counts_without_paths(
     assert main(args) == 1  # the broken store is reported, the rest is staged
     printed = capsys.readouterr().out
     assert json.loads(printed)["raw"] == 1 and str(tmp_path) not in printed
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "GITHUB_TOKEN=abc123 make",
+        "DB_PASSWORD=$x run",
+        "AWS_SECRET_ACCESS_KEY=abc run",
+        "push github_" + "pat_11ABCDEF",
+        "login AKIA" + "ABCDEFGHIJKLMNOP",
+        "age -i AGE-SECRET-" + "KEY-1QQQQ",
+        "psql postgres://u:p" + "@db/x",
+        "curl -u someone:pw http://localhost",
+        "tool --password hunter2",
+        "ls -Users-someone-code",
+        "cat /Volumes/disk/x",
+        "ssh box.lan",
+        "curl 192.168.0.9:8011",
+    ],
+)
+def test_credential_path_and_host_forms_stay_raw_only(lab: Lab, command: str) -> None:
+    (lab.records / "r.json").write_text(json.dumps(_record(command=command)))
+    out, summary = lab.split()
+    assert summary["run_record"] == 0 and sum(summary["rejected"].values()) == 1
+
+
+def test_records_class_holds_no_free_text(lab: Lab) -> None:
+    artifacts = [{"path": "reports/private-name.md", "sha256": "0" * 64}]
+    record = _record(command="make client-name", artifacts=artifacts)
+    (lab.records / "r.json").write_text(json.dumps(record))
+    out, _ = lab.split()
+    [(_, data)] = _payloads(out, "run_record")
+    assert b"client-name" not in data and b"private-name" not in data
+    assert [d for _, d in _payloads(out, "raw")] == [json.dumps(record).encode()]
+
+
+def test_duplicate_keys_and_hostile_files_do_not_leak_or_stop_the_run(lab: Lab) -> None:
+    hidden = json.dumps(_record()).replace('"command":', '"command": "hidden", "command":')
+    (lab.records / "a.json").write_text(hidden)
+    (lab.records / "b.json").write_text("[" * 200_000)
+    (lab.records / "c.json").write_text(json.dumps(_record(agent="two words")))
+    (lab.logs / "a.jsonl").write_text('{"n":1}')
+    out, summary = lab.split()
+    assert summary["rejected"] == {"duplicate_key": 1, "not_json": 1, "free_text": 1}
+    assert summary["run_record"] == 0 and summary["raw"] == 4
+
+
+def test_classes_confirm_separately_and_batches_chain(lab: Lab) -> None:
+    (lab.records / "r.json").write_text(json.dumps(_record()))
+    (lab.logs / "a.jsonl").write_text("{}\n")
+    first, _ = lab.split()
+    confirm(lab.state, first, classes=("run_record",))
+    second, summary = lab.split()
+    assert summary["run_record"] == 0 and summary["raw"] == 2
+    batch = _manifest(first, "raw")["batch"]
+    assert _manifest(second, "run_record")["previous_batch"] == batch
+    assert _manifest(second, "raw")["previous_batch"] is None
+
+
+def test_non_utf8_text_does_not_block_a_store(lab: Lab) -> None:
+    lab.sql("CREATE TABLE m (b TEXT)", "INSERT INTO m VALUES (cast(x'ff41' AS TEXT))")
+    out, summary = lab.split()
+    assert summary["raw"] == 1 and summary["errors"] == {}

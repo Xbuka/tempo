@@ -12,11 +12,14 @@ depends_on:
   - TEM-S-004
 in_scope:
   - Read-only collection of JSONL logs, files and SQLite stores, sending only what is new since the confirmed state
-  - Record validation against run_record/1 and a secret and home path scan, with failures kept in the raw class
+  - Record validation against run_record/1 and a secret, home path and private host scan, with failures kept in the raw class
+  - The records class gets a rebuilt copy with command and artifact paths hashed; the full record travels raw
   - One encrypted-later manifest per class, with a records batch even when empty
 out_of_scope:
   - Network, signing, encryption, launchd, daily caps and alerts
   - Running on the Mac
+  - Default entries for Codex, Freebuff, hook_events, Antigravity conversation databases and non-JSONL Claude files
+  - A restore tool
 anchors:
   - path: src/tempo_data/backup/split.py
     symbol: split

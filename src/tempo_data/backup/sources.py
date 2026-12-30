@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,6 +39,16 @@ class Source:
             if not path.resolve().is_relative_to(base):
                 continue
             yield path.relative_to(self.root).as_posix(), path
+
+    def blind_spots(self) -> int:
+        """Count directories the glob cannot see: unreadable ones and links."""
+        if not self.root.is_dir():
+            return 0
+        failed: list[OSError] = []
+        links = 0
+        for directory, names, _ in os.walk(self.root, onerror=failed.append):
+            links += sum(os.path.islink(os.path.join(directory, n)) for n in names)
+        return len(failed) + links
 
 
 def default_sources() -> list[Source]:
