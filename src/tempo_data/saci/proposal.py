@@ -17,6 +17,9 @@ from tempo_data.saci.port import DecisionAdapterError
 
 EXIT_PASS, EXIT_FAIL, EXIT_ERROR = 0, 1, 2
 MAX_PER_ROUND = 5
+RECOMMENDATION = re.compile(
+    r"Recommendation:\s*(?:\*\*(yes|no|[A-Z])\*\*|(yes|no|[A-Z])(?=[.,;:]|$))"
+)
 
 
 def _clean(text: str) -> str:
@@ -48,7 +51,7 @@ def open_questions(text: str) -> int | None:
             fenced = not fenced
         if code:
             continue
-        if line.startswith("## "):
+        if line.startswith(("# ", "## ")):
             block = None
             in_section = bool(re.match(r"## Questions\b", line))
             if in_section:
@@ -81,11 +84,12 @@ def _status(lines: list[str]) -> str | None:
         return None
     if match[1] == "answered" and not any(re.match(r"Answer:\s*\S", line) for line in lines):
         return None
+    recommendations = [line for line in lines if line.startswith("Recommendation:")]
+    if len(recommendations) > 1:
+        return None
     if match[1] == "open":
-        recommended = [
-            re.match(r"Recommendation:\s*\**\s*(yes|no|[A-Z])\b", line) for line in lines
-        ]
-        choice = next((found_[1] for found_ in recommended if found_), None)
+        found_line = RECOMMENDATION.match(recommendations[0]) if recommendations else None
+        choice = (found_line[1] or found_line[2]) if found_line else None
         options = [option[1] for line in lines if (option := re.match(r"- ([A-Z]):", line))]
         if choice is None or (len(choice) == 1 and choice not in options):
             return None
