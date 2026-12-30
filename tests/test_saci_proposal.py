@@ -141,14 +141,20 @@ QUESTIONS = """# ADR
 ### Q1. Where?
 Status: open
 
+- A: here.
+
+Recommendation: **A**.
+
 ### Q2. Which?
 Status: answered
+Answer: yes.
 
 ```
 ### not a heading
 Status: open
 ```
 """
+ASK = "## Questions\n### Q1. x\n"
 
 
 @pytest.mark.parametrize(
@@ -156,10 +162,16 @@ Status: open
     [
         ("# ADR\nUse a port.", 0),
         (QUESTIONS, 1),
-        (QUESTIONS + "\n## Questions (round 2)\n### Q3. When?\nStatus: open\n", 2),
+        (QUESTIONS + "\n## Questions (round 2)\n### Q3. x\nStatus: open\nRecommendation: no\n", 2),
         ("## Questions\n1. Where does it run?\n", None),
-        ("## Questions\n### Q1. Where?\nRecommendation: yes\n", None),
-        ("## Questions\n### Where?\nStatus: open\n", None),
+        (ASK + "Recommendation: yes\n", None),
+        (ASK + "Status: open\n", None),
+        (ASK + "Status: open\nRecommendation: B\n", None),
+        (ASK + "Status: open\nStatus: answered\nRecommendation: yes\n", None),
+        (ASK + "```\nStatus: open\n```\nRecommendation: yes\n", None),
+        (ASK + "Status: answered\n", None),
+        (ASK + "Status: replaced\n### Q1. y\nStatus: replaced\n", None),
+        ("## Questions\n" + "".join(f"### Q{n}. x\nStatus: replaced\n" for n in range(6)), None),
     ],
 )
 def test_open_questions_are_counted_or_reported_unreadable(text, count) -> None:

@@ -16,6 +16,7 @@ from tempo_data.saci.adapters.agy_review import AgyReviewAdapter, Review
 from tempo_data.saci.port import DecisionAdapterError
 
 EXIT_PASS, EXIT_FAIL, EXIT_ERROR = 0, 1, 2
+MAX_PER_ROUND = 5
 
 
 def _clean(text: str) -> str:
@@ -33,31 +34,62 @@ def _span(text: str) -> str:
 
 
 def open_questions(text: str) -> int | None:
-    """Open questions in the `## Questions` sections (lago LAG-STD-002), None if unreadable."""
-    sections: list[list[str | None]] = []
-    current: list[str | None] | None = None
-    fenced, readable = False, True
+    """Open questions in the `## Questions` sections (lago LAG-STD-002), None if unreadable.
+
+    Same rules as `quilombo/scripts/planner_answers.ts`.
+    """
+    sections: list[list[tuple[int, list[str]]]] = []
+    block: list[str] | None = None
+    in_section, fenced, readable = False, False, True
     for line in text.splitlines():
-        if line.lstrip().startswith("```"):
+        fence = line.lstrip().startswith("```")
+        code = fenced or fence
+        if fence:
             fenced = not fenced
-        if fenced:
+        if code:
             continue
         if line.startswith("## "):
-            current = None
-            if re.match(r"## Questions\b", line):
-                current = []
-                sections.append(current)
-        elif current is None:
-            continue
-        elif line.startswith("### "):
-            readable &= bool(re.match(r"### Q\d+\.", line))
-            current.append(None)
-        elif current and line.startswith("Status:"):
-            current[-1] = line.removeprefix("Status:").strip()
-    statuses = [status for section in sections for status in section]
-    if not all(sections) or any(s not in ("open", "answered") for s in statuses):
+            block = None
+            in_section = bool(re.match(r"## Questions\b", line))
+            if in_section:
+                sections.append([])
+        elif in_section and line.startswith("### "):
+            heading = re.match(r"### Q(\d+)\.", line)
+            block = [] if heading else None
+            if heading:
+                sections[-1].append((int(heading[1]), block))
+            else:
+                readable = False
+        elif block is not None:
+            block.append(line)
+    questions = [question for section in sections for question in section]
+    if fenced or len({n for n, _ in questions}) != len(questions):
         readable = False
-    return statuses.count("open") if readable else None
+    if any(not 0 < len(section) <= MAX_PER_ROUND for section in sections):
+        readable = False
+    statuses = [_status(lines) for _, lines in questions]
+    return statuses.count("open") if readable and None not in statuses else None
+
+
+def _status(lines: list[str]) -> str | None:
+    """Status of one question block, None when the block breaks a rule."""
+    found = [line for line in lines if line.startswith("Status:")]
+    match = (
+        re.match(r"Status:\s*(open|answered|replaced)\s*$", found[0]) if len(found) == 1 else None
+    )
+    if match is None:
+        return None
+    if match[1] == "answered" and not any(re.match(r"Answer:\s*\S", line) for line in lines):
+        return None
+    if match[1] == "open":
+        recommended = [
+            re.match(r"Recommendation:\s*\**\s*(yes|no|[A-Z])\b", line) for line in lines
+        ]
+        choice = next((found_[1] for found_ in recommended if found_), None)
+        options = [option[1] for line in lines if (option := re.match(r"- ([A-Z]):", line))]
+        if choice is None or (len(choice) == 1 and choice not in options):
+            return None
+    return match[1]
 
 
 def render_questions(text: str) -> list[str]:
