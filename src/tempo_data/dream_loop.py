@@ -3,7 +3,7 @@
 Pure decision logic (JSONL parsing, scoring, filtering) is kept separate from
 the imperative shells that write files or spawn subprocesses. All subprocesses
 that reach an LLM export ``HKIT_NO_WRAP=1`` so plugins never trigger spurious
-``hkit run wrap`` sessions.
+traced wrapper sessions.
 """
 
 from __future__ import annotations
@@ -15,6 +15,8 @@ import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+
+from tempo_data import model_pool
 
 DEFAULT_MODEL = "cent-ai/hy4-flash-free"
 
@@ -103,36 +105,12 @@ def prompt_text(bot_dir: Path, role: dict[str, Any]) -> str:
         return fallback
 
 
-def route_pool_model(repo: Path, pool: str) -> str | None:
-    """Ask the Rust core for a pool model; ``None`` when it cannot be resolved."""
-    if env_flag("HKIT_DREAM_OFFLINE"):
-        return None
-    try:
-        result = subprocess.run(
-            ["hkit", "route", "--pool", pool, "--format", "json", "--repo", str(repo)],
-            capture_output=True,
-            text=True,
-            timeout=10,
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    if result.returncode != 0:
-        return None
-    try:
-        payload = json.loads(result.stdout)
-    except (ValueError, TypeError):
-        return None
-    model = payload.get("primary") if isinstance(payload, dict) else None
-    return str(model) if isinstance(model, str) and model.strip() else None
-
-
 def resolve_model(repo: Path, pool: str) -> str:
-    """Resolve a model via env override, then ``hkit route``, then the default."""
+    """Env override, then the pool's configured model, then the default."""
     override = os.environ.get("HKIT_DREAM_MODEL", "").strip()
     if override:
         return override
-    return route_pool_model(repo, pool) or DEFAULT_MODEL
+    return model_pool.resolve(pool) or DEFAULT_MODEL
 
 
 def _find_number(value: Any, key: str) -> float | None:
