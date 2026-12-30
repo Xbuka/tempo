@@ -186,8 +186,8 @@ class CodexReviewAdapter(AgyReviewAdapter):
 
     def _ask(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
         env = {key: os.environ[key] for key in _ENV_KEYS if key in os.environ}
-        if self.home is not None:
-            env["HOME"] = str(self.home.resolve())
+        # Always the folder that the probes prove closed.
+        env["HOME"] = str((self.home or Path.home()).resolve())
         with tempfile.TemporaryDirectory(prefix="saci-codex-") as tmp:
             workdir = Path(tmp) / "work"
             workdir.mkdir()
