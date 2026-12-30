@@ -2,4 +2,4 @@
 tests/test_evolution.py:generic-api-key:165
 tests/test_wave7.py:generic-api-key:16
 tests/test_wave7.py:generic-api-key:21
-tests/test_medallion.py:generic-api-key:70
+tests/test_medallion.py:generic-api-key:71
