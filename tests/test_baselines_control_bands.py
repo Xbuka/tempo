@@ -101,7 +101,7 @@ def test_baselines_report_empty_and_populated(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("costs", "total_usd", "measured", "per_usd"),
-    [([None, None], None, 0, None), ([0.5, None], 0.5, 1, 2.0)],
+    [([None, None], None, 0, None), ([0.5, None], 0.5, 1, 2.0), ([0.0], 0.0, 1, None)],
 )
 def test_unmeasured_usd_is_never_read_as_zero(
     tmp_path: Path, costs: list[float | None], total_usd: float | None, measured: int, per_usd
@@ -143,7 +143,11 @@ def test_unmeasured_usd_is_never_read_as_zero(
         )
     )
     assert result["quarantine_rows"] == 0
-    north_star = build_baselines_report(out)["north_star"]
+    report = build_baselines_report(out)
+    shown = "missing" if total_usd is None else total_usd
+    coverage = f"({measured}/{len(costs)} records)"
+    assert f"**Total USD:** `{shown}` {coverage}" in render_baselines_markdown(report)
+    north_star = report["north_star"]
     assert north_star["total_usd"] == total_usd
     assert north_star["usd_measured_records"] == measured
     assert north_star["verified_changes_per_usd"] == per_usd
