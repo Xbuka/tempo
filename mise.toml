@@ -5,6 +5,11 @@
 python = "3.13"
 uv = "latest"
 gitleaks = "8.28.0"
+lefthook = "2.3.3"
+
+# `mise install` after cloning also installs the Git hooks.
+[hooks]
+postinstall = "lefthook install"
 
 [tasks.install]
 description = "Install Python dependencies"
@@ -30,3 +35,7 @@ run = [
   "uv run ruff check .",
   "uv run pytest -q",
 ]
+
+[tasks.secret-scan]
+description = "Run the shared secret check on the whole tree"
+run = "lefthook run secret-scan"

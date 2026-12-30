@@ -1,0 +1,17 @@
+# Secret check shared by all repos: https://github.com/Xbuka/quilombo/blob/main/docs/secrets.md
+assert_lefthook_installed: true
+
+remotes:
+  - git_url: https://github.com/Xbuka/quilombo
+    ref: secrets-v1
+
+# Declared here, not in the remote, so a missing download blocks instead of passing.
+pre-commit:
+  scripts:
+    "secret-scan.sh":
+      runner: sh
+
+secret-scan:
+  scripts:
+    "secret-scan.sh":
+      runner: sh
