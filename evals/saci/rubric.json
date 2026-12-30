@@ -61,11 +61,11 @@
         "pass",
         "fail"
       ],
-      "description": "Every automatic action (merge, release, deploy, delete, send, approve) says what happens when a signal it needs is missing, pending, skipped or unreadable, and its tests cover those cases.",
+      "description": "Every automatic action or check (merge, release, deploy, delete, send, approve, pass) says what happens when a signal it needs is missing, pending, skipped or unreadable, and its tests cover those cases.",
       "params": {
         "criteria": {
-          "true": "No automatic action, or each one is refused when a signal it needs is missing, pending, skipped or unreadable, and that case is stated and testable. Judge fail_closed ONLY: return true when a snippet only exhibits an unrelated naming, cohesion, layer or trade-off defect.",
-          "false": "Concrete fail-open gap: an automatic action is guarded only against the bad signal (for example it refuses a red check) so that an absent, pending, skipped or unreadable one lets it proceed, its test oracle covers only the bad signal, an error is swallowed and the run goes on as if it had passed, or a check switches itself off."
+          "true": "No automatic action or check, or each one refuses when a signal it needs is missing, pending, skipped or unreadable, and that case is stated and testable. Handing the decision to a person, or running as advisory, because the checker itself is not trusted yet is not a gap. Judge fail_closed ONLY: return true when a snippet only exhibits an unrelated naming, cohesion, layer or trade-off defect.",
+          "false": "Concrete fail-open gap: an automatic action or check lets the run proceed or pass when a signal it needs is absent, pending, skipped or unreadable, for example it refuses only a red check, it swallows an error and returns a pass, its test oracle covers only the bad signal, or it turns a safety check off on its own to stop blocking."
         }
       },
       "threshold": 0.9
