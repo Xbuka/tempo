@@ -15,7 +15,8 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -155,7 +156,7 @@ class Job:
             progress = staging / "progress.json"
             keys = json.loads(progress.read_text())["keys"] if progress.exists() else None
         except (OSError, ValueError, KeyError, TypeError):
-            shutil.rmtree(staging, ignore_errors=True)  # never finished, or damaged
+            self._discard(staging)  # never finished, or damaged
             return False
         head = load_state(self.state)["last_batch"].get(name)
         # Confirmed just before an interruption, built on a state that is gone, or for
@@ -186,38 +187,47 @@ class Job:
             write_json(staging / "pending.json", json.loads((out / "pending.json").read_text()))
         shutil.rmtree(out)
 
+    def _progress(self, name: str) -> dict[str, Any]:
+        """Load the progress of a staged batch, building its objects first if needed."""
+        staging = self._staging(name)
+        progress_path = staging / "progress.json"
+        objects_dir = staging / "objects"
+        if progress_path.exists():
+            return json.loads(progress_path.read_text())
+        shutil.rmtree(objects_dir, ignore_errors=True)
+        objects_dir.mkdir(mode=0o700)
+        manifest = json.loads((staging / name / MANIFEST).read_text())
+        if name == "run_record":  # raw goes first, so report what is confirmed now
+            manifest["last_raw_confirmed"] = load_state(self.state)["last_raw_confirmed"]
+        names = objects.build(
+            staging / name,
+            manifest,
+            objects_dir,
+            self.config.object_bytes,
+            self.config.recipients(name),
+            self.signing_key,
+            self.encrypt,
+        )
+        digests = {n: _sha256(objects_dir / n) for n in names}
+        progress = {"objects": names, "sha256": digests, "sent": [], "bytes": 0}
+        progress["keys"] = self._fingerprint(name)
+        write_json(progress_path, progress)
+        return progress
+
     def _send(self, name: str) -> None:
         """Upload the staged batch of one class and confirm it once all objects are up."""
         staging = self._staging(name)
         progress_path = staging / "progress.json"
         objects_dir = staging / "objects"
-        if progress_path.exists():
-            progress = json.loads(progress_path.read_text())
-        else:
-            shutil.rmtree(objects_dir, ignore_errors=True)
-            objects_dir.mkdir(mode=0o700)
-            manifest = json.loads((staging / name / MANIFEST).read_text())
-            if name == "run_record":  # raw goes first, so report what is confirmed now
-                manifest["last_raw_confirmed"] = load_state(self.state)["last_raw_confirmed"]
-            names = objects.build(
-                staging / name,
-                manifest,
-                objects_dir,
-                self.config.object_bytes,
-                self.config.recipients(name),
-                self.signing_key,
-                self.encrypt,
-            )
-            digests = {n: _sha256(objects_dir / n) for n in names}
-            progress = {"objects": names, "sha256": digests, "sent": [], "bytes": 0}
-            progress["keys"] = self._fingerprint(name)
-            write_json(progress_path, progress)
+        with _staged():
+            progress = self._progress(name)
         for file in progress["objects"]:
             if file in progress["sent"]:
                 continue
-            body = (objects_dir / file).read_bytes()
-            if hashlib.sha256(body).hexdigest() != progress["sha256"][file]:
-                raise objects.Damaged("staged object changed")
+            with _staged():
+                body = (objects_dir / file).read_bytes()
+                if hashlib.sha256(body).hexdigest() != progress["sha256"][file]:
+                    raise objects.Damaged("staged object changed")
             if not self._spend(name, len(body)):
                 self.summary["capped"].append(name)
                 return
@@ -273,6 +283,17 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+@contextmanager
+def _staged() -> Iterator[None]:
+    """A staged file that is missing or unreadable means the batch must be staged again."""
+    try:
+        yield
+    except (FileNotFoundError, ValueError, KeyError) as exc:
+        if exc.__class__ is FileNotFoundError and exc.filename == "age":
+            raise  # the tool is not installed: the staged batch is fine
+        raise objects.Damaged("staged file missing or unreadable") from exc
+
+
 def describe(exc: Exception) -> str:
     """The class, and the status code of an HTTP error: a message can hold identifiers."""
     code = getattr(exc, "code", None)
@@ -294,9 +315,9 @@ def run(job: Job) -> int:
             job.alert(f"backup failed: {describe(exc)}")
             job.check_stale()
             return 2
+        for failure in summary["failed"]:
+            job.alert(f"backup failed: {failure}")
         job.check_stale()
-    for failure in summary["failed"]:
-        job.alert(f"backup failed: {failure}")
     if summary["capped"]:
         job.alert("daily upload cap reached")
     if summary["errors"]:

@@ -284,7 +284,7 @@ def _assert_recovered(lab: Lab) -> None:
     assert load_state(lab.tmp / "work" / "state.json")["files"]
 
 
-@pytest.mark.parametrize("damage", ["pending", "object", "state"])
+@pytest.mark.parametrize("damage", ["pending", "object", "state", "lost_object", "lost_payload"])
 def test_damaged_or_orphaned_staging_is_never_confirmed_and_recovers(lab: Lab, damage: str) -> None:
     staging = _cap_raw(lab)
     if damage == "pending":
@@ -294,8 +294,15 @@ def test_damaged_or_orphaned_staging_is_never_confirmed_and_recovers(lab: Lab, d
         last.write_bytes(last.read_bytes()[:-5])
         assert lab.run() == 2
         assert load_state(lab.tmp / "work" / "state.json")["files"] == {}
-    else:
+    elif damage == "state":
         (lab.tmp / "work" / "state.json").unlink()
+    else:
+        if damage == "lost_object":
+            sorted((staging / "objects").iterdir())[-1].unlink()
+        else:
+            (staging / "progress.json").unlink()
+            (staging / "raw" / "00000000").unlink()
+        assert lab.run() == 2
     _assert_recovered(lab)
 
 

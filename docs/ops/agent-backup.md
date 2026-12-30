@@ -88,6 +88,11 @@ and resumes from it; the other class goes on. A batch built for other keys, or o
 that is gone, is dropped and staged again. If the raw key is replaced because it was lost,
 also delete `work_dir/state.json` so that everything is sent again.
 
+A batch dropped half sent leaves its objects in the bucket (the Mac cannot delete them), and
+the drill then reports it in `incomplete_batches`. Check that a later batch of the same class
+holds the data, and remove the leftovers with an administrator credential. Do not change the
+buckets, namespace or region while a batch is waiting.
+
 ## Restore drill (phase 3 is done only after it; repeat every 6 months)
 
 On a trusted machine with the raw private key, download the objects with an administrator
