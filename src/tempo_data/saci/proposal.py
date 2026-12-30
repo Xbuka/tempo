@@ -16,6 +16,7 @@ from tempo_data.saci.adapters.agy_review import AgyReviewAdapter, Review
 from tempo_data.saci.port import DecisionAdapterError
 
 EXIT_PASS, EXIT_FAIL, EXIT_ERROR = 0, 1, 2
+MAX_PER_ROUND = 5
 
 
 def _clean(text: str) -> str:
@@ -30,6 +31,72 @@ def _clean(text: str) -> str:
 def _span(text: str) -> str:
     """One line for a code span, where Markdown escapes would show as written."""
     return " ".join(text.split()).replace("`", "")
+
+
+def open_questions(text: str) -> int | None:
+    """Open questions in the `## Questions` sections (lago LAG-STD-002), None if unreadable.
+
+    Same rules as `quilombo/scripts/planner_answers.ts`.
+    """
+    sections: list[list[tuple[int, list[str]]]] = []
+    block: list[str] | None = None
+    in_section, fenced, readable = False, False, True
+    for line in text.splitlines():
+        fence = line.lstrip().startswith("```")
+        code = fenced or fence
+        if fence:
+            fenced = not fenced
+        if code:
+            continue
+        if line.startswith("## "):
+            block = None
+            in_section = bool(re.match(r"## Questions\b", line))
+            if in_section:
+                sections.append([])
+        elif in_section and line.startswith("### "):
+            heading = re.match(r"### Q(\d+)\.", line)
+            block = [] if heading else None
+            if heading:
+                sections[-1].append((int(heading[1]), block))
+            else:
+                readable = False
+        elif block is not None:
+            block.append(line)
+    questions = [question for section in sections for question in section]
+    if fenced or len({n for n, _ in questions}) != len(questions):
+        readable = False
+    if any(not 0 < len(section) <= MAX_PER_ROUND for section in sections):
+        readable = False
+    statuses = [_status(lines) for _, lines in questions]
+    return statuses.count("open") if readable and None not in statuses else None
+
+
+def _status(lines: list[str]) -> str | None:
+    """Status of one question block, None when the block breaks a rule."""
+    found = [line for line in lines if line.startswith("Status:")]
+    match = (
+        re.match(r"Status:\s*(open|answered|replaced)\s*$", found[0]) if len(found) == 1 else None
+    )
+    if match is None:
+        return None
+    if match[1] == "answered" and not any(re.match(r"Answer:\s*\S", line) for line in lines):
+        return None
+    if match[1] == "open":
+        recommended = [
+            re.match(r"Recommendation:\s*\**\s*(yes|no|[A-Z])\b", line) for line in lines
+        ]
+        choice = next((found_[1] for found_ in recommended if found_), None)
+        options = [option[1] for line in lines if (option := re.match(r"- ([A-Z]):", line))]
+        if choice is None or (len(choice) == 1 and choice not in options):
+            return None
+    return match[1]
+
+
+def render_questions(text: str) -> list[str]:
+    """Advisory line: it never changes pass or fail."""
+    count = open_questions(text)
+    shown = "unreadable question block" if count is None else str(count)
+    return [f"Open questions: {shown}.", ""]
 
 
 def render(name: str, review: Review) -> list[str]:
@@ -74,12 +141,15 @@ def judge(root: Path, rubric: dict[str, Any], adapter: AgyReviewAdapter) -> tupl
     for path in files:
         name = path.relative_to(root).as_posix()
         try:
-            review = adapter.review(path.read_text(encoding="utf-8"), rubric)
+            text = path.read_text(encoding="utf-8")
+            review = adapter.review(text, rubric)
         except (DecisionAdapterError, OSError, UnicodeDecodeError) as exc:
             lines += [f"### `{name}`: ERROR", "", f"The judge could not decide: {exc}", ""]
             code = EXIT_ERROR
             continue
         lines += render(name, review)
+        if path.suffix == ".md":
+            lines += render_questions(text)
         if not review.passed:
             code = max(code, EXIT_FAIL)
     return code, lines

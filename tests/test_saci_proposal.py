@@ -132,3 +132,53 @@ def test_model_links_are_neutralised_and_the_rubric_is_recorded(tmp_path) -> Non
     rubric = "\n".join(proposal.render_rubric(load_rubric(RUBRIC)))
     assert all(f"| {dim} |" in rubric for dim in DIMS)
     assert "<details>" in rubric and "</details>" in rubric
+
+
+QUESTIONS = """# ADR
+
+## Questions (round 1)
+
+### Q1. Where?
+Status: open
+
+- A: here.
+
+Recommendation: **A**.
+
+### Q2. Which?
+Status: answered
+Answer: yes.
+
+```
+### not a heading
+Status: open
+```
+"""
+ASK = "## Questions\n### Q1. x\n"
+
+
+@pytest.mark.parametrize(
+    ("text", "count"),
+    [
+        ("# ADR\nUse a port.", 0),
+        (QUESTIONS, 1),
+        (QUESTIONS + "\n## Questions (round 2)\n### Q3. x\nStatus: open\nRecommendation: no\n", 2),
+        ("## Questions\n1. Where does it run?\n", None),
+        (ASK + "Recommendation: yes\n", None),
+        (ASK + "Status: open\n", None),
+        (ASK + "Status: open\nRecommendation: B\n", None),
+        (ASK + "Status: open\nStatus: answered\nRecommendation: yes\n", None),
+        (ASK + "```\nStatus: open\n```\nRecommendation: yes\n", None),
+        (ASK + "Status: answered\n", None),
+        (ASK + "Status: replaced\n### Q1. y\nStatus: replaced\n", None),
+        ("## Questions\n" + "".join(f"### Q{n}. x\nStatus: replaced\n" for n in range(6)), None),
+    ],
+)
+def test_open_questions_are_counted_or_reported_unreadable(text, count) -> None:
+    assert proposal.open_questions(text) == count
+
+
+def test_open_questions_are_shown_and_do_not_change_the_verdict(tmp_path) -> None:
+    code, out = _run(tmp_path, FakeAgy(), QUESTIONS)
+    assert code == proposal.EXIT_PASS
+    assert "Open questions: 1." in out
