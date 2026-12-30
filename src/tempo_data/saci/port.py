@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Protocol, TypeVar, runtime_checkable
 
 from tempo_data.medallion import redact_text
 
@@ -26,6 +26,30 @@ _PROBABILITY_KEYS = ("noul", "probability", "yes_probability", "score", "confide
 
 class DecisionAdapterError(ValueError):
     """Fail-closed error from decision adapter configuration, IO, or response parsing."""
+
+
+class DecisionUnavailableError(DecisionAdapterError):
+    """The engine gave no answer at all: missing, crashed, timed out or out of quota."""
+
+
+_Engine = TypeVar("_Engine")
+_Answer = TypeVar("_Answer")
+
+
+def with_reserve(
+    primary: _Engine, reserve: _Engine | None, call: Callable[[_Engine], _Answer]
+) -> tuple[_Answer, _Engine]:
+    """Ask the primary engine, and the reserve only when the primary gave no answer.
+
+    A bad or refused answer is never retried elsewhere, so the reserve cannot be used
+    to shop for a second opinion.
+    """
+    try:
+        return call(primary), primary
+    except DecisionUnavailableError:
+        if reserve is None:
+            raise
+        return call(reserve), reserve
 
 
 @dataclass(frozen=True)

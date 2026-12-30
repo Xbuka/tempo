@@ -22,7 +22,8 @@ from typing import Any
 
 from tempo_data.medallion import redact_text
 from tempo_data.saci.adapters.agy_review import MAX_INPUT_CHARS, AgyReviewAdapter, _publishable
-from tempo_data.saci.port import DecisionAdapterError
+from tempo_data.saci.adapters.codex_review import CodexReviewAdapter
+from tempo_data.saci.port import DecisionAdapterError, with_reserve
 from tempo_data.saci.proposal import _clean, _span
 
 EXIT_APPROVE, EXIT_CHANGES, EXIT_ERROR = 0, 1, 2
@@ -200,13 +201,13 @@ def parse(answer: dict[str, Any]) -> PullReview:
     try:
         verdict, needs_owner, raw = answer["verdict"], answer["needs_owner"], answer["findings"]
         if verdict not in ("approve", "changes_requested") or not isinstance(needs_owner, bool):
-            raise DecisionAdapterError("agy returned an invalid verdict")
+            raise DecisionAdapterError("the reviewer returned an invalid verdict")
         if not isinstance(raw, list):
-            raise DecisionAdapterError("agy returned an invalid verdict")
+            raise DecisionAdapterError("the reviewer returned an invalid verdict")
         findings = []
         for entry in raw:
             if entry["severity"] not in SEVERITIES or entry["pass"] not in PASSES:
-                raise DecisionAdapterError("agy returned an invalid finding")
+                raise DecisionAdapterError("the reviewer returned an invalid finding")
             findings.append(
                 Finding(
                     entry["severity"],
@@ -216,7 +217,7 @@ def parse(answer: dict[str, Any]) -> PullReview:
                 )
             )
     except (KeyError, TypeError) as exc:
-        raise DecisionAdapterError("agy returned an unexpected verdict") from exc
+        raise DecisionAdapterError("the reviewer returned an unexpected verdict") from exc
     approved = verdict == "approve" and all(f.severity != "important" for f in findings)
     findings.sort(key=lambda f: f.severity != "important")
     return PullReview(approved, needs_owner, findings)
@@ -226,14 +227,16 @@ def _names(paths: list[str]) -> str:
     return ", ".join(f"`{_span(p)}`" for p in paths[:10])
 
 
-def render(review: PullReview, head: str, model: str, changes: Changes) -> str:
+def render(review: PullReview, head: str, model: str, changes: Changes, engine: str = "agy") -> str:
     """Only an approval nobody else must look at carries the header the gate accepts."""
     clean = review.approved and not review.needs_owner
     if clean:
         lines = ["### Review: rubric v1", f"Reviewed SHA `{head}`", ""]
     else:
         lines = ["### Automated review: not an approval", f"Commit `{head}`", ""]
-    lines.append(f"Automated review by `agy` (model `{model}`). **This is not a human review.**")
+    lines.append(
+        f"Automated review by `{engine}` (model `{model}`). **This is not a human review.**"
+    )
     lines.append("")
     verdict = "approve" if clean else "needs the owner" if review.approved else "changes requested"
     lines += [f"**Verdict: {verdict}**", ""]
@@ -265,7 +268,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--result", type=Path, required=True, help="JSON result path")
     parser.add_argument("--model", default=AgyReviewAdapter.DEFAULT_MODEL)
     parser.add_argument("--agy-bin", default="agy")
+    parser.add_argument("--fallback", choices=("none", "codex"), default="none")
+    parser.add_argument("--codex-bin", default="codex")
     args = parser.parse_args(argv)
+    engine, model = "agy", args.model
     try:
         policy = args.policy.read_text(encoding="utf-8")
         pull = json.loads(args.pull.read_bytes())
@@ -274,7 +280,11 @@ def main(argv: list[str] | None = None) -> int:
             title, body = str(pull.get("title") or ""), str(pull.get("body") or "")
             adapter = AgyReviewAdapter(model=args.model, binary=args.agy_bin)
             prompt = build_prompt(policy, title, body, changes.text)
-            review = parse(adapter.ask(prompt, _SCHEMA))
+            reserve = (
+                CodexReviewAdapter(binary=args.codex_bin) if args.fallback == "codex" else None
+            )
+            review, used = with_reserve(adapter, reserve, lambda a: parse(a.ask(prompt, _SCHEMA)))
+            engine, model = used.provider, used.model
         else:
             # Nothing a model can read: nothing gets approved.
             review = PullReview(False, True, [])
@@ -282,7 +292,7 @@ def main(argv: list[str] | None = None) -> int:
     except (DecisionAdapterError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         print(f"tempo-review-pr: {exc}", file=sys.stderr)
         return EXIT_ERROR
-    args.out.write_text(render(review, args.head, args.model, changes), encoding="utf-8")
+    args.out.write_text(render(review, args.head, model, changes, engine), encoding="utf-8")
     result = {"approved": review.approved, "needs_owner": review.needs_owner}
     args.result.write_text(json.dumps(result), encoding="utf-8")
     return EXIT_APPROVE if review.approved else EXIT_CHANGES

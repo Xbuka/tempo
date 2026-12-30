@@ -1,0 +1,164 @@
+"""Codex CLI (``codex exec``) adapter, the reserve engine when ``agy`` gives no answer.
+
+``codex`` is an agent with tools and the proposal is untrusted text. So every tool that can
+be switched off is off, the permission profile lets a tool read only system files, nothing
+can be approved, and the user's config and rules are ignored. Before any text is sent, the
+adapter proves on this host that a file in the home directory cannot be read through that
+profile. A run that produces anything but text is refused.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from tempo_data.saci.adapters.agy_review import _ENV_KEYS, AgyReviewAdapter
+from tempo_data.saci.port import DecisionAdapterError, DecisionUnavailableError
+
+PROFILE = "saci_locked"
+CONFIG = (
+    'approval_policy="never"',
+    f'default_permissions="{PROFILE}"',
+    f'permissions.{PROFILE}.filesystem={{":minimal"="read"}}',
+)
+FEATURES_OFF = (
+    "apps",
+    "browser_use",
+    "browser_use_external",
+    "code_mode_host",
+    "computer_use",
+    "goals",
+    "hooks",
+    "image_generation",
+    "in_app_browser",
+    "multi_agent",
+    "plugins",
+    "remote_plugin",
+    "shell_snapshot",
+    "shell_tool",
+    "skill_mcp_dependency_install",
+    "unified_exec",
+    "view_image",
+    "workspace_dependencies",
+)
+_TEXT_ITEMS = ("agent_message", "reasoning", "error")
+
+
+def _config_flags() -> list[str]:
+    return [part for value in CONFIG for part in ("-c", value)]
+
+
+def _strict(node: Any) -> Any:
+    """The structured output of this engine wants every object closed and fully required."""
+    if isinstance(node, list):
+        return [_strict(value) for value in node]
+    if not isinstance(node, dict):
+        return node
+    closed = {key: _strict(value) for key, value in node.items()}
+    if closed.get("type") == "object":
+        closed["additionalProperties"] = False
+        closed["required"] = list(closed.get("properties", {}))
+    return closed
+
+
+def _refuse_tool_use(events: str) -> None:
+    """Fail closed on any item of the run that is not text."""
+    try:
+        for line in events.splitlines():
+            if not line.strip():
+                continue
+            event = json.loads(line)
+            if event["type"].startswith("item.") and event["item"]["type"] not in _TEXT_ITEMS:
+                raise DecisionAdapterError("codex tried to use a tool")
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        if isinstance(exc, DecisionAdapterError):
+            raise
+        raise DecisionAdapterError("codex returned an unexpected event") from exc
+
+
+class CodexReviewAdapter(AgyReviewAdapter):
+    """``DecisionPort`` backed by a locked down ``codex exec`` run."""
+
+    provider: str = "codex"
+
+    def __init__(self, *, binary: str = "codex", **kwargs: Any) -> None:
+        super().__init__(binary=binary, **kwargs)
+
+    def _spawn(
+        self, command: list[str], workdir: Path, env: dict[str, str], stdin: str
+    ) -> subprocess.CompletedProcess[str]:
+        try:
+            return self._run(
+                command,
+                cwd=workdir,
+                env=env,
+                input=stdin,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=self.timeout_s,
+            )
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            raise DecisionUnavailableError(f"codex did not run: {type(exc).__name__}") from exc
+
+    def check_lockdown(self, workdir: Path, env: dict[str, str]) -> None:
+        """Refuse to run unless a canary in the home directory is out of reach."""
+        sandbox = [self.binary, "sandbox", *_config_flags(), "-P", PROFILE, "--"]
+        token = secrets.token_hex(16)
+        home = self.home or Path.home()
+        with tempfile.NamedTemporaryFile("w", dir=home, prefix=".saci-canary-") as canary:
+            canary.write(token)
+            canary.flush()
+            control = self._spawn([*sandbox, "/bin/echo", "ok"], workdir, env, "")
+            probe = self._spawn([*sandbox, "/bin/cat", canary.name], workdir, env, "")
+        if control.returncode != 0 or control.stdout.strip() != "ok":
+            raise DecisionAdapterError("the codex sandbox does not run on this host")
+        if probe.returncode == 0 or token in probe.stdout + probe.stderr:
+            raise DecisionAdapterError("codex can read the home directory, so nothing is sent")
+
+    def ask(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
+        env = {key: os.environ[key] for key in _ENV_KEYS if key in os.environ}
+        with tempfile.TemporaryDirectory(prefix="saci-codex-") as tmp:
+            workdir = Path(tmp) / "work"
+            workdir.mkdir()
+            self.check_lockdown(workdir, env)
+            schema_file, answer_file = Path(tmp) / "schema.json", Path(tmp) / "answer.json"
+            schema_file.write_text(json.dumps(_strict(schema)), encoding="utf-8")
+            command = [
+                self.binary,
+                "exec",
+                "--ignore-user-config",
+                "--ignore-rules",
+                "--ephemeral",
+                "--skip-git-repo-check",
+                "--no-subagents",
+                "--web-search",
+                "disabled",
+                "--cd",
+                str(workdir),
+                "--json",
+                "--output-schema",
+                str(schema_file),
+                "--output-last-message",
+                str(answer_file),
+                *_config_flags(),
+                *(part for name in FEATURES_OFF for part in ("--disable", name)),
+            ]
+            if self.model != self.DEFAULT_MODEL:
+                command += ["--model", self.model]
+            done = self._spawn([*command, "-"], workdir, env, prompt)
+            if done.returncode != 0:
+                raise DecisionUnavailableError(f"codex exited {done.returncode}")
+            _refuse_tool_use(done.stdout)
+            try:
+                answer = json.loads(answer_file.read_text(encoding="utf-8"))
+            except (OSError, ValueError) as exc:
+                raise DecisionAdapterError("codex returned an unexpected response") from exc
+        if not isinstance(answer, dict):
+            raise DecisionAdapterError("codex returned no structured output")
+        return answer
