@@ -2,7 +2,9 @@
 
 The diff, the description and any release notes in it are untrusted data. The
 model may only read them: it runs locked down (see ``agy_review``), and the code
-here, not the model, decides what counts as an approval.
+here, not the model, decides what counts as an approval. Whatever the model could
+not see in full is never approved. Files come one by one from the pull request
+files API, so no text inside a patch can pass for another file.
 
 Exit codes: 0 approve, 1 changes requested, 2 the reviewer could not decide.
 """
@@ -11,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import secrets
 import sys
 from dataclasses import dataclass, replace
@@ -24,8 +27,19 @@ from tempo_data.saci.proposal import _clean
 
 EXIT_APPROVE, EXIT_CHANGES, EXIT_ERROR = 0, 1, 2
 MAX_FINDINGS = 20
-# Lockfiles are generated, and REVIEW.md says not to report on them.
-LOCKFILES = ("Cargo.lock", "bun.lock", "uv.lock", "mix.lock", "package-lock.json")
+# Lockfiles are generated (REVIEW.md says not to report on them): the model does not read
+# them, and the code checks where their new entries come from.
+LOCKFILES = ("Cargo.lock", "bun.lock", "uv.lock", "mix.lock", "package-lock.json", "mise.lock")
+REGISTRIES = (
+    "https://github.com/rust-lang/crates.io-index",
+    "https://index.crates.io/",
+    "https://registry.npmjs.org/",
+    "https://pypi.org/",
+    "https://files.pythonhosted.org/",
+)
+# Paths that change how changes are judged or run: the owner looks, whatever the model says.
+OWNER_PATHS = re.compile(r"^(\.github/|renovate(/|\.json$)|REVIEW\.md$|(.*/)?\.gitattributes$)")
+_SOURCE = re.compile(r"(?:git\+|ssh://|git@|https?://)[^\s\"',)}\]]*")
 PASSES = ("bugs", "security", "compliance")
 SEVERITIES = ("important", "nit")
 
@@ -78,20 +92,56 @@ class PullReview:
     findings: list[Finding]
 
 
-def split_diff(diff: str) -> tuple[str, list[str]]:
-    """Drop lockfile hunks from a unified diff and name the files left out."""
-    kept: list[str] = []
+@dataclass(frozen=True)
+class Changes:
+    """What the model reads, and what the code already knows about the rest."""
+
+    text: str
+    omitted: list[str]
+    unseen: list[str]
+    owner: list[str]
+    hidden: int
+
+
+def _foreign_sources(patch: str) -> bool:
+    added = "\n".join(line for line in patch.split("\n") if line.startswith("+"))
+    return any(not url.startswith(REGISTRIES) for url in _SOURCE.findall(added))
+
+
+def collect(files: list[dict[str, Any]]) -> Changes:
+    """Sort the entries of the pull request files API into read, omitted and unseen."""
+    shown: list[str] = []
     omitted: list[str] = []
-    skipping = False
-    for line in diff.splitlines(keepends=True):
-        if line.startswith("diff --git "):
-            path = line.rstrip("\n").rsplit(" b/", 1)[-1]
-            skipping = path.rsplit("/", 1)[-1] in LOCKFILES
-            if skipping:
-                omitted.append(path)
-        if not skipping:
-            kept.append(line)
-    return "".join(kept), omitted
+    unseen: list[str] = []
+    owner: list[str] = []
+    hidden = 0
+    for entry in files:
+        path, status = str(entry["filename"]), str(entry["status"])
+        previous = str(entry.get("previous_filename") or "")
+        patch = entry.get("patch")
+        if OWNER_PATHS.match(path) or OWNER_PATHS.match(previous):
+            owner.append(path)
+        moved_only = status == "renamed" and entry.get("changes") == 0
+        lines = patch.split("\n") if isinstance(patch, str) else []
+        complete = (
+            sum(line.startswith("+") for line in lines) == entry.get("additions")
+            and sum(line.startswith("-") for line in lines) == entry.get("deletions")
+            and bool(lines)
+        )
+        lockfile = path.rsplit("/", 1)[-1] in LOCKFILES
+        if moved_only:
+            shown.append(f"File {path}: renamed from {previous}, content unchanged\n")
+        elif not complete:
+            unseen.append(path)
+        elif lockfile:
+            omitted.append(path)
+            if _foreign_sources(patch):
+                unseen.append(path)
+        else:
+            hidden += redact_text(patch)[1]
+            origin = f", was {previous}" if previous else ""
+            shown.append(f"File {path} ({status}{origin}):\n{patch}\n")
+    return Changes("".join(shown), omitted, unseen, owner, hidden)
 
 
 def build_prompt(policy: str, title: str, body: str, diff: str) -> str:
@@ -107,11 +157,22 @@ def build_prompt(policy: str, title: str, body: str, diff: str) -> str:
     )
 
 
+def decide(review: PullReview, changes: Changes) -> PullReview:
+    """The code's word over the model's: what was not seen is not approved."""
+    return replace(
+        review,
+        approved=review.approved and not changes.unseen and not changes.hidden,
+        needs_owner=review.needs_owner or bool(changes.unseen or changes.hidden or changes.owner),
+    )
+
+
 def parse(answer: dict[str, Any]) -> PullReview:
     """Fail closed on any unexpected shape; an important finding blocks approval."""
     try:
         verdict, needs_owner, raw = answer["verdict"], answer["needs_owner"], answer["findings"]
         if verdict not in ("approve", "changes_requested") or not isinstance(needs_owner, bool):
+            raise DecisionAdapterError("agy returned an invalid verdict")
+        if not isinstance(raw, list):
             raise DecisionAdapterError("agy returned an invalid verdict")
         findings = []
         for entry in raw:
@@ -132,18 +193,21 @@ def parse(answer: dict[str, Any]) -> PullReview:
     return PullReview(approved, needs_owner, findings)
 
 
-def render(review: PullReview, head: str, model: str, omitted: list[str], hidden: int = 0) -> str:
-    """Only an approval carries the rubric header that the artifact gate accepts."""
-    if review.approved:
+def _names(paths: list[str]) -> str:
+    return ", ".join(f"`{_clean(p).replace('`', '')}`" for p in paths[:10])
+
+
+def render(review: PullReview, head: str, model: str, changes: Changes) -> str:
+    """Only an approval nobody else must look at carries the header the gate accepts."""
+    clean = review.approved and not review.needs_owner
+    if clean:
         lines = ["### Review: rubric v1", f"Reviewed SHA `{head}`", ""]
     else:
-        lines = ["### Automated review: changes requested", f"Commit `{head}`", ""]
+        lines = ["### Automated review: not an approval", f"Commit `{head}`", ""]
     lines.append(f"Automated review by `agy` (model `{model}`). **This is not a human review.**")
     lines.append("")
-    lines.append(f"**Verdict: {'approve' if review.approved else 'changes requested'}**")
-    if review.needs_owner:
-        lines.append("**Needs the owner.**")
-    lines.append("")
+    verdict = "approve" if clean else "needs the owner" if review.approved else "changes requested"
+    lines += [f"**Verdict: {verdict}**", ""]
     for f in review.findings[:MAX_FINDINGS]:
         lines.append(f"- [{f.kind}] {f.severity}: `{_clean(f.file).replace('`', '')}`")
         lines.append(f"  {_clean(f.text)}")
@@ -151,11 +215,14 @@ def render(review: PullReview, head: str, model: str, omitted: list[str], hidden
         lines.append(f"- {len(review.findings) - MAX_FINDINGS} more not shown")
     if not review.findings:
         lines.append("No findings.")
-    if hidden:
-        lines += ["", f"{hidden} passage(s) were hidden from the reviewer as possible secrets."]
-    if omitted:
-        names = ", ".join(f"`{_clean(p).replace('`', '')}`" for p in omitted[:10])
-        lines += ["", f"Not read (lockfiles): {names}"]
+    if changes.hidden:
+        lines += ["", f"{changes.hidden} passage(s) were hidden from the reviewer as secrets."]
+    if changes.unseen:
+        lines += ["", f"Not seen in full (not approvable): {_names(changes.unseen)}"]
+    if changes.omitted:
+        lines += ["", f"Not read (lockfiles): {_names(changes.omitted)}"]
+    if changes.owner:
+        lines += ["", f"Changes how work is judged or run: {_names(changes.owner)}"]
     return "\n".join(lines) + "\n"
 
 
@@ -163,7 +230,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Review a pull request with saci")
     parser.add_argument("--policy", type=Path, required=True, help="review policy (REVIEW.md)")
     parser.add_argument("--pull", type=Path, required=True, help="JSON with title and body")
-    parser.add_argument("--diff", type=Path, required=True)
+    parser.add_argument("--files", type=Path, required=True, help="JSON list from the files API")
     parser.add_argument("--head", required=True, help="commit being reviewed")
     parser.add_argument("--out", type=Path, required=True, help="Markdown review path")
     parser.add_argument("--result", type=Path, required=True, help="JSON result path")
@@ -172,21 +239,21 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         policy = args.policy.read_text(encoding="utf-8")
-        pull = json.loads(args.pull.read_text(encoding="utf-8"))
-        diff, omitted = split_diff(args.diff.read_text(encoding="utf-8"))
-        prompt = build_prompt(
-            policy, str(pull.get("title") or ""), str(pull.get("body") or ""), diff
-        )
-        adapter = AgyReviewAdapter(model=args.model, binary=args.agy_bin)
-        review = parse(adapter.ask(prompt, _SCHEMA))
-        # A part of the diff hidden from the model was not reviewed: the owner looks.
-        hidden = redact_text(diff)[1]
-        if hidden:
-            review = replace(review, needs_owner=True)
-    except (DecisionAdapterError, OSError, ValueError, AttributeError) as exc:
+        pull = json.loads(args.pull.read_bytes())
+        changes = collect(json.loads(args.files.read_bytes()))
+        if changes.text:
+            title, body = str(pull.get("title") or ""), str(pull.get("body") or "")
+            adapter = AgyReviewAdapter(model=args.model, binary=args.agy_bin)
+            prompt = build_prompt(policy, title, body, changes.text)
+            review = parse(adapter.ask(prompt, _SCHEMA))
+        else:
+            # Nothing a model can read: nothing gets approved.
+            review = PullReview(False, True, [])
+        review = decide(review, changes)
+    except (DecisionAdapterError, OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         print(f"tempo-review-pr: {exc}", file=sys.stderr)
         return EXIT_ERROR
-    args.out.write_text(render(review, args.head, args.model, omitted, hidden), encoding="utf-8")
+    args.out.write_text(render(review, args.head, args.model, changes), encoding="utf-8")
     result = {"approved": review.approved, "needs_owner": review.needs_owner}
     args.result.write_text(json.dumps(result), encoding="utf-8")
     return EXIT_APPROVE if review.approved else EXIT_CHANGES
