@@ -19,7 +19,7 @@ PROVIDERS: tuple[str, ...] = (
     "jev",
     "local-engine",
     "command",
-    "gemini-review",
+    "agy",
 )
 _PROBABILITY_KEYS = ("noul", "probability", "yes_probability", "score", "confidence", "value")
 
@@ -211,14 +211,10 @@ def build_decision_adapter(
             timeout_s=timeout_s,
             pass_threshold=0.5 if pass_threshold is None else pass_threshold,
         )
-    if name == "gemini-review":
-        from tempo_data.saci.adapters.gemini_review import GeminiReviewAdapter
+    if name == "agy":
+        from tempo_data.saci.adapters.agy_review import AgyReviewAdapter
 
-        return GeminiReviewAdapter(
-            model=model or GeminiReviewAdapter.DEFAULT_MODEL,
-            endpoint=endpoint or GeminiReviewAdapter.DEFAULT_ENDPOINT,
-            api_key=api_key,
-        )
+        return AgyReviewAdapter(model=model or AgyReviewAdapter.DEFAULT_MODEL)
     if name == "jev":
         from tempo_data.saci.adapters.jev_http import JevHttpAdapter
 
