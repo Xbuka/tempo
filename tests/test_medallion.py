@@ -37,6 +37,7 @@ _LAYERS = (
     "silver/records.parquet",
     "silver/quarantine.parquet",
     "gold/session_signals.parquet",
+    "gold/labeled_sessions.parquet",
 )
 _GOLD_PROJECTIONS = (
     "routing_hit_rates.json",
