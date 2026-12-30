@@ -1,0 +1,41 @@
+schema_version: spec/1
+id: TEM-S-017
+repo: tempo
+app: mefisto
+milestone: TEM-M-V1.0
+title: Back up linked session files and record how the keys were created
+why: The first upload skipped hundreds of Pi sessions that are links into the temporary folder.
+delivery: implemented-unverified
+risk_class: high
+owner_only: false
+depends_on:
+  - TEM-S-016
+in_scope:
+  - Read linked files whose target the owner owns and lies in the store or an allowed folder
+  - Count broken links, alert on links that are not followed, ignore directory links back into the store
+  - Record the key handling of the first install in the runbook
+out_of_scope:
+  - Running anything on the Mac
+anchors:
+  - path: src/tempo_data/backup/sources.py
+    symbol: Source
+    kind: class
+verify_layers:
+  - unit
+  - security
+acs:
+  - id: AC-1
+    layer: unit
+    statement: A linked file in an allowed folder is staged and a broken link is only counted
+    oracle: pytest on synthetic links
+    recipe: uv run pytest -q tests/test_backup_split.py
+    threshold: "100% pass"
+  - id: AC-2
+    layer: security
+    statement: A link to a file outside the allowed folders is not read
+    oracle: pytest compares the staged payloads
+    recipe: uv run pytest -q tests/test_backup_split.py
+    threshold: "100% pass"
+tasks:
+  - TEM-T-017-01
+updated: "2026-12-30"

@@ -29,6 +29,7 @@ nfr_tradeoffs:
 specs:
   - TEM-S-014
   - TEM-S-016
+  - TEM-S-017
 status: active
 related:
   - docs/intent.md
