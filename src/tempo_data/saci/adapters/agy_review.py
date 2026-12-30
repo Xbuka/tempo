@@ -35,7 +35,6 @@ SETTINGS_PATH = ".gemini/antigravity-cli/settings.json"
 _SAFE_TOOL_PERMISSIONS = (None, "request-review", "strict")
 _ENV_KEYS = ("HOME", "PATH", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "SHELL")
 _DENIAL = re.compile(r"(?i)permission|denied|approv")
-_QUOTA = re.compile(r"(?i)\b429\b|quota|resource.?exhausted")
 _HOME_PATH = re.compile(r"(/Users|/home)/[^\s\"'`)]+")
 _IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 
@@ -182,9 +181,8 @@ class AgyReviewAdapter:
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             raise DecisionUnavailableError(f"agy did not run: {type(exc).__name__}") from exc
         # Before the exit code, so a run that reached for a tool is never taken to a reserve
-        # engine. An exhausted quota is no answer at all, whatever else was printed with it.
-        out_of_quota = done.returncode != 0 and _QUOTA.search(done.stderr or "")
-        if _DENIAL.search(done.stderr or "") and not out_of_quota:
+        # engine. No wording lifts this: what a tool prints may come from the text judged.
+        if _DENIAL.search(done.stderr or ""):
             raise DecisionAdapterError("agy tried to use a tool it was not allowed to use")
         if done.returncode != 0:
             raise DecisionUnavailableError(f"agy exited {done.returncode}")

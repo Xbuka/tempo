@@ -81,15 +81,16 @@ def test_reserve_judges_locked_down_when_agy_has_no_quota(tmp_path, monkeypatch)
     assert not Path(schema).exists()
 
 
-def test_an_exhausted_quota_reaches_the_reserve_whatever_else_agy_prints(tmp_path) -> None:
+def test_quota_words_never_lift_a_denied_tool(tmp_path) -> None:
+    codex = FakeCodex()
     agy = AgyReviewAdapter(
         home=tmp_path,
         run=lambda command, **_: subprocess.CompletedProcess(
-            command, 3, "", "429 RESOURCE_EXHAUSTED: permission to retry later"
+            command, 3, "", "permission denied: cat quota-429"
         ),
     )
-    code, _ = _judge(tmp_path, agy, FakeCodex())
-    assert code == proposal.EXIT_PASS
+    code, _ = _judge(tmp_path, agy, codex)
+    assert code == proposal.EXIT_ERROR and codex.calls == []
 
 
 def test_reserve_is_off_unless_asked_for(tmp_path) -> None:
@@ -148,3 +149,80 @@ def test_a_failing_reserve_never_approves(tmp_path) -> None:
 
     with pytest.raises(DecisionAdapterError, match="codex did not run"):
         CodexReviewAdapter(home=tmp_path, run=run).ask("prompt", review._SCHEMA)
+
+
+def test_nothing_is_sent_when_the_codex_folder_can_be_read(tmp_path) -> None:
+    (tmp_path / ".codex").mkdir()
+    codex = FakeCodex()
+
+    def run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if command[1] == "sandbox" and Path(command[-1]).parent.name == ".codex":
+            return _done(command, 0, "read")
+        return codex(command, **kwargs)
+
+    with pytest.raises(DecisionAdapterError, match="can read the home"):
+        CodexReviewAdapter(home=tmp_path, run=run).ask("prompt", review._SCHEMA)
+    assert codex.runs == []
+
+
+def test_a_work_file_error_never_publishes_a_path(tmp_path) -> None:
+    codex = FakeCodex()
+    with pytest.raises(DecisionAdapterError, match="work files") as caught:
+        CodexReviewAdapter(home=tmp_path / "gone", run=codex).ask("prompt", review._SCHEMA)
+    assert str(tmp_path) not in str(caught.value) and codex.runs == []
+
+
+_STUB = """#!/usr/bin/env python3
+import json, sys
+args = sys.argv[1:]
+if args[0] == "sandbox":
+    if args[-2] == "/bin/echo":
+        print("ok")
+        sys.exit(0)
+    sys.exit(1)
+schema = json.load(open(args[args.index("--output-schema") + 1]))
+if "verdict" in schema["properties"]:
+    answer = {"verdict": "approve", "needs_owner": False, "findings": []}
+else:
+    dims = schema["properties"]["dimensions"]["properties"]
+    answer = {"dimensions": {d: {"label": "pass", "reason": "fine"} for d in dims},
+              "critical_points": []}
+open(args[args.index("--output-last-message") + 1], "w").write(json.dumps(answer))
+print(json.dumps({"type": "item.completed", "item": {"type": "agent_message"}}))
+"""
+
+
+def _bins(tmp_path: Path, monkeypatch) -> list[str]:
+    """A spent ``agy`` and a working ``codex`` on disk, for the two command lines."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    agy, codex = tmp_path / "agy", tmp_path / "codex"
+    agy.write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
+    codex.write_text(_STUB, encoding="utf-8")
+    agy.chmod(0o755)
+    codex.chmod(0o755)
+    return ["--agy-bin", str(agy), "--codex-bin", str(codex)]
+
+
+def test_the_judge_command_names_the_reserve(tmp_path, monkeypatch) -> None:
+    bins = _bins(tmp_path, monkeypatch)
+    root, out = tmp_path / "proposals", tmp_path / "out.md"
+    root.mkdir()
+    (root / "ADR-1.md").write_text("# ADR\nUse a port.", encoding="utf-8")
+    args = ["--rubric", str(RUBRIC), "--proposals", str(root), "--out", str(out), *bins]
+    assert proposal.main(args) == proposal.EXIT_ERROR
+    assert proposal.main([*args, "--fallback", "codex"]) == proposal.EXIT_PASS
+    assert "so `codex` judged this" in out.read_text(encoding="utf-8")
+
+
+def test_the_review_command_names_the_reserve(tmp_path, monkeypatch) -> None:
+    bins = _bins(tmp_path, monkeypatch)
+    paths = {name: tmp_path / name for name in ("policy", "pull", "files", "out", "result")}
+    paths["policy"].write_text("Review.", encoding="utf-8")
+    paths["pull"].write_text(json.dumps({"title": "t", "body": "b"}), encoding="utf-8")
+    patch = {"filename": "a.py", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b"}
+    patch.update(additions=1, deletions=1, changes=2)
+    paths["files"].write_text(json.dumps([patch]), encoding="utf-8")
+    args = [part for name, path in paths.items() for part in (f"--{name}", str(path))]
+    args += ["--head", "a" * 40, "--fallback", "codex", *bins]
+    assert review.main(args) == review.EXIT_APPROVE
+    assert "by `codex` (model `codex-default`)" in paths["out"].read_text(encoding="utf-8")

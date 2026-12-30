@@ -85,9 +85,11 @@ class CodexReviewAdapter(AgyReviewAdapter):
     """``DecisionPort`` backed by a locked down ``codex exec`` run."""
 
     provider: str = "codex"
+    # No ``--model`` is passed, so Codex picks its own; the report must not call it agy's.
+    DEFAULT_MODEL: str = "codex-default"
 
-    def __init__(self, *, binary: str = "codex", **kwargs: Any) -> None:
-        super().__init__(binary=binary, **kwargs)
+    def __init__(self, *, binary: str = "codex", model: str = DEFAULT_MODEL, **kwargs: Any) -> None:
+        super().__init__(binary=binary, model=model, **kwargs)
 
     def _spawn(
         self, command: list[str], workdir: Path, env: dict[str, str], stdin: str
@@ -107,21 +109,36 @@ class CodexReviewAdapter(AgyReviewAdapter):
             raise DecisionUnavailableError(f"codex did not run: {type(exc).__name__}") from exc
 
     def check_lockdown(self, workdir: Path, env: dict[str, str]) -> None:
-        """Refuse to run unless a canary in the home directory is out of reach."""
+        """Refuse to run unless canaries in the home and Codex folders are out of reach."""
         sandbox = [self.binary, "sandbox", *_config_flags(), "-P", PROFILE, "--"]
-        token = secrets.token_hex(16)
-        home = self.home or Path.home()
-        with tempfile.NamedTemporaryFile("w", dir=home, prefix=".saci-canary-") as canary:
-            canary.write(token)
-            canary.flush()
-            control = self._spawn([*sandbox, "/bin/echo", "ok"], workdir, env, "")
-            probe = self._spawn([*sandbox, "/bin/cat", canary.name], workdir, env, "")
+        control = self._spawn([*sandbox, "/bin/echo", "ok"], workdir, env, "")
         if control.returncode != 0 or control.stdout.strip() != "ok":
             raise DecisionAdapterError("the codex sandbox does not run on this host")
+        home = self.home or Path.home()
+        # ``codex login`` keeps its credential in ``.codex``, so that folder is probed too.
+        self._probe(home, sandbox, workdir, env)
+        if (home / ".codex").is_dir():
+            self._probe(home / ".codex", sandbox, workdir, env)
+
+    def _probe(self, folder: Path, sandbox: list[str], workdir: Path, env: dict[str, str]) -> None:
+        token = secrets.token_hex(16)
+        with tempfile.NamedTemporaryFile("w", dir=folder, prefix=".saci-canary-") as canary:
+            canary.write(token)
+            canary.flush()
+            probe = self._spawn([*sandbox, "/bin/cat", canary.name], workdir, env, "")
         if probe.returncode == 0 or token in probe.stdout + probe.stderr:
             raise DecisionAdapterError("codex can read the home directory, so nothing is sent")
 
     def ask(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return self._ask(prompt, schema)
+        except OSError as exc:
+            # The message of an ``OSError`` holds a path, and the report is published.
+            raise DecisionAdapterError(
+                f"codex could not use its work files: {type(exc).__name__}"
+            ) from exc
+
+    def _ask(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
         env = {key: os.environ[key] for key in _ENV_KEYS if key in os.environ}
         with tempfile.TemporaryDirectory(prefix="saci-codex-") as tmp:
             workdir = Path(tmp) / "work"
@@ -152,9 +169,9 @@ class CodexReviewAdapter(AgyReviewAdapter):
             if self.model != self.DEFAULT_MODEL:
                 command += ["--model", self.model]
             done = self._spawn([*command, "-"], workdir, env, prompt)
+            _refuse_tool_use(done.stdout)
             if done.returncode != 0:
                 raise DecisionUnavailableError(f"codex exited {done.returncode}")
-            _refuse_tool_use(done.stdout)
             try:
                 answer = json.loads(answer_file.read_text(encoding="utf-8"))
             except (OSError, ValueError) as exc:
