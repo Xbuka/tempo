@@ -35,7 +35,7 @@ def _when(text: str) -> datetime:
 
 
 def quarantine_list(path: Path | None) -> set[str]:
-    """What the owner accepted: object names or their printed hash, and missing batch ids.
+    """What the owner accepted: object names or their hash, and missing or incomplete batch ids.
 
     One per line; a line starting with # or text after " #" is a comment.
     """
@@ -56,13 +56,15 @@ def _checked(manifest: dict[str, Any], payloads: dict[str, bytes], now: datetime
         raise ValueError("wrong class")
     if _when(manifest["created_at"]) > now + CLOCK_SKEW:
         raise ValueError("from the future")
-    if manifest["last_raw_confirmed"]:
-        _when(manifest["last_raw_confirmed"]["at"])
+    raw = manifest["last_raw_confirmed"]
+    if raw and _when(raw["at"]) > now + CLOCK_SKEW:  # naive timestamps raise here too
+        raise ValueError("from the future")
     previous = manifest["previous_batch"]
     if not all(_ID.fullmatch(i) for i in (manifest["batch"], previous or manifest["batch"])):
         raise ValueError("unexpected batch id")
     for key in ("object", "objects", "rejected", "missing_sources"):
-        int(manifest[key])
+        if type(manifest[key]) is not int:
+            raise ValueError("unexpected count")
     dict(manifest["errors"])
     records = []
     for entry in manifest["entries"]:
@@ -108,6 +110,8 @@ def pull(
             checked = _checked(manifest, payloads, now)
         except InvalidSignature:
             bad[safe_name(name)] = "signature"
+        except FileNotFoundError:  # no `age` here: that judges no object
+            raise
         except subprocess.CalledProcessError:
             bad[safe_name(name)] = "decrypt"
         except Exception:  # quarantine: only the safe name and the stage are reported
@@ -120,7 +124,12 @@ def pull(
                 records.add(path)
     problems = ["bad_object"] if bad else []
     manifests = [b["manifest"] for b in batches.values()]
-    if any(b["seen"] != set(range(b["manifest"]["objects"])) for b in batches.values()):
+    incomplete = sorted(
+        i
+        for i, b in batches.items()
+        if i not in accepted and b["seen"] != set(range(b["manifest"]["objects"]))
+    )
+    if incomplete:
         problems.append("incomplete_batch")
     previous = {m["previous_batch"] for m in manifests} - {None}
     missing = sorted(previous - batches.keys() - accepted)
@@ -141,6 +150,7 @@ def pull(
         "objects": len(wanted),
         "bad_objects": bad,
         "missing_batches": missing,
+        "incomplete_batches": incomplete,
         "batches": len(batches),
         "records": len(records),
         "rejected_on_mac": sum(m["rejected"] for m in manifests),

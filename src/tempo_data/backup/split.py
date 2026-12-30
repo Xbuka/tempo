@@ -243,6 +243,7 @@ def split(
     state_path: Path,
     out_dir: Path,
     schemas_dir: Path = DEFAULT_SCHEMAS_DIR,
+    configured: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     """Stage what is new since the confirmed state and return counts only."""
     if out_dir.exists() and any(out_dir.iterdir()):
@@ -264,6 +265,11 @@ def split(
     # A batch names the last confirmed one, so a restore can follow that chain and skip
     # batches whose upload was never confirmed.
     batch = uuid.uuid4().hex
+    # A store that was configured, or backed up before, and is gone is worth an alert.
+    # A default source that was never there is not.
+    # Without `configured` the caller did not say, so every absent source counts.
+    known = {key.split(":", 1)[0] for key in state["files"]} | {"run_records"}
+    lost = sum(configured is None or name in known | configured for name in missing)
     created = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     for name, group in splitter.sets.items():
         manifest: dict[str, Any] = {"schema_version": "backup_manifest/1", "class": name}
@@ -274,7 +280,7 @@ def split(
             manifest["last_raw_confirmed"] = state["last_raw_confirmed"]
             manifest["rejected"] = sum(rejected.values())
             manifest["errors"] = splitter.errors
-            manifest["missing_sources"] = len(missing)  # names are free text
+            manifest["missing_sources"] = lost  # names are free text
         write_json(group.directory / MANIFEST, manifest)
     pending = {"batch": batch, "files": splitter.files}
     pending |= {"previous_batch": {name: state["last_batch"].get(name) for name in CLASSES}}
@@ -286,6 +292,7 @@ def split(
         "run_record": len(splitter.sets["run_record"].entries),
         "rejected": rejected,
         "missing_sources": missing,
+        "missing_known": lost,
         "errors": splitter.errors,
         "broken_links": splitter.broken_links,
     }

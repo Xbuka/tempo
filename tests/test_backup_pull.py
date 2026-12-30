@@ -16,6 +16,8 @@ from test_backup_upload import Lab, _fake_decrypt
 
 from tempo_data.backup.oci import Uploader
 from tempo_data.backup.pull import pull, quarantine_list, safe_name
+from tempo_data.backup.sources import Source
+from tempo_data.backup.split import split
 
 
 @pytest.fixture
@@ -135,3 +137,19 @@ def test_uploader_names_stay_out_of_the_output_and_download_errors_raise(lab: La
 
     with pytest.raises(TimeoutError):
         pull(listing, broken, lab.key.public_key(), _fake_decrypt, lab.tmp / "y")
+
+
+def test_never_present_defaults_are_quiet_and_a_dropped_batch_is_named(lab: Lab) -> None:
+    result = split(
+        [Source("never", "files", lab.tmp / "none")],
+        [],
+        lab.tmp / "s.json",
+        lab.tmp / "out",
+        configured=frozenset(),
+    )
+    assert result["missing_sources"] == ["never"] and result["missing_known"] == 0
+    _run(lab)
+    _run(lab)
+    lab.bucket["rec-b"].pop(0)
+    [gap] = _pull(lab)[0]["missing_batches"]
+    assert _pull(lab, "again", quarantined={gap})[0]["problems"] == []

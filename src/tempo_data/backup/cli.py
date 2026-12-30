@@ -42,8 +42,9 @@ def new_signing_key(service: str) -> str:
 def pull_records(args: argparse.Namespace) -> dict:
     """The OCI identity comes from the environment, so it never shows in a command line."""
     env = os.environ
-    if not args.identity.is_file():
-        raise FileNotFoundError("identity file")
+    # An empty or wrong file would make every good object look bad.
+    if "AGE-SECRET-KEY-" not in args.identity.read_text(encoding="utf-8"):
+        raise ValueError("identity file")
     client = Uploader(
         env["OCI_REGION"],
         env["OCI_NAMESPACE"],
