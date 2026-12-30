@@ -14,7 +14,7 @@ from tempo_data.saci import proposal
 from tempo_data.saci.adapters.agy_review import MAX_INPUT_CHARS, AgyReviewAdapter
 
 RUBRIC = Path(__file__).resolve().parents[1] / "evals" / "saci" / "rubric.json"
-DIMS = ("architecture", "clarity", "cohesion", "tradeoffs")
+DIMS = ("architecture", "clarity", "cohesion", "tradeoffs", "fail_closed")
 HOME_PATH = "/Us" + "ers/someone/.ssh/id"
 
 

@@ -133,7 +133,7 @@ def test_saci_starter_gold_set_and_calibration_guard(tmp_path: Path) -> None:
         saci_dir / "gold.jsonl",
         predictor_cmd=(
             "python3 -c 'import json; print(json.dumps("
-            '{"architecture":"pass","clarity":"pass","cohesion":"pass","tradeoffs":"pass"}))\''
+            '{"architecture":"pass","clarity":"pass","cohesion":"pass","tradeoffs":"pass","fail_closed":"pass"}))\''
         ),
     )
     cal_fail = judge_eval.build_calibration_report(fail_report, human_signed_off=False)

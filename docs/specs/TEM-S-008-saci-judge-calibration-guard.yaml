@@ -12,7 +12,8 @@ depends_on:
   - TEM-S-003
 in_scope:
   - Canonical qualitative rubric evals/saci/rubric.json
-  - Sanitized 24-case starter gold set evals/saci/gold.jsonl
+  - Sanitized 26-case starter gold set evals/saci/gold.jsonl
+  - Fail-closed dimension of the rubric, with a fail-open merge guard among the gold cases
   - Single-page human-readable evals/saci/GOLD_REVIEW.md review sheet (--render-review)
   - Vertical slice src/tempo_data/saci/ with pure Hexagonal DecisionPort and pluggable adapters (gemini-decisions, jev, local-engine, command)
   - judge_calibration/1 emission and fail-closed exit code in judge_eval.py
@@ -67,4 +68,5 @@ acs:
     threshold: "100% pass"
 tasks:
   - TEM-T-008-01
-updated: "2026-12-28"
+  - TEM-T-008-02
+updated: "2026-12-30"
