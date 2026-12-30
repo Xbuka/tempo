@@ -1,0 +1,28 @@
+name: agent-pr
+
+# Opens the pull request of a pushed agent branch with the boiuna-author app (LAG-ADR-021).
+# Runs from `main` (workflow_run), so a branch cannot edit what opens its pull request.
+on:
+  workflow_run:
+    workflows: ["agent-pr-signal"]
+    types: [completed]
+    branches: ["claude/**", "agent/**"]
+
+permissions: {}
+
+concurrency:
+  group: agent-pr-${{ github.event.workflow_run.head_branch }}
+
+jobs:
+  agent-pr:
+    # Forks never get the key.
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    uses: Xbuka/quilombo/.github/workflows/reusable-agent-pr.yml@1814f8f03376b55de4be1105cd6266ca65c5bad4 # LAG-T-018-01
+    with:
+      head_branch: ${{ github.event.workflow_run.head_branch }}
+      head_sha: ${{ github.event.workflow_run.head_sha }}
+    # The key is read from this repository's `agent-pr` environment.
+    secrets: inherit
