@@ -96,10 +96,18 @@ def test_missing_empty_or_oversized_input_never_approves(tmp_path, text) -> None
     assert fake.calls == []
 
 
-def test_preapproved_tools_never_approve(tmp_path) -> None:
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"permissions": {"allow": ["command(*)"]}},
+        {"toolPermission": "always-proceed"},
+        {"mcpServers": {"x": {}}},
+    ],
+)
+def test_preapproved_tools_never_approve(tmp_path, value) -> None:
     settings = tmp_path / ".gemini" / "antigravity-cli" / "settings.json"
     settings.parent.mkdir(parents=True)
-    settings.write_text(json.dumps({"permissions": {"allow": ["command(*)"]}}), encoding="utf-8")
+    settings.write_text(json.dumps(value), encoding="utf-8")
     fake = FakeAgy()
     assert _run(tmp_path, fake)[0] == proposal.EXIT_ERROR
     assert fake.calls == []

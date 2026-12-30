@@ -31,6 +31,7 @@ MAX_INPUT_CHARS = 120_000
 MAX_TEXT_CHARS = 300
 MAX_CRITICAL_POINTS = 10
 SETTINGS_PATH = ".gemini/antigravity-cli/settings.json"
+_SAFE_TOOL_PERMISSIONS = (None, "request-review", "strict")
 _ENV_KEYS = ("HOME", "PATH", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "SHELL")
 _DENIAL = re.compile(r"(?i)permission|denied|approv")
 _HOME_PATH = re.compile(r"(/Users|/home)/[^\s\"'`)]+")
@@ -76,11 +77,13 @@ def check_settings(home: Path) -> None:
     try:
         settings = json.loads(path.read_text(encoding="utf-8"))
         allowed = (settings.get("permissions") or {}).get("allow")
+        mode = settings.get("toolPermission")
+        extensions = settings.get("hooks") or settings.get("mcpServers")
     except (OSError, ValueError, AttributeError) as exc:
         raise DecisionAdapterError("cannot read the agy settings") from exc
-    if allowed:
+    if allowed or mode not in _SAFE_TOOL_PERMISSIONS or extensions:
         raise DecisionAdapterError(
-            "agy settings pre-approve tools (permissions.allow); "
+            "agy settings pre-approve tools or load hooks or MCP servers; "
             "the judge does not run untrusted text with them"
         )
 
@@ -202,8 +205,13 @@ class AgyReviewAdapter:
         except (KeyError, TypeError, AttributeError) as exc:
             raise DecisionAdapterError("agy returned an unexpected verdict") from exc
         points = [_publishable(point) for point in critical if str(point).strip()]
+        try:
+            labels = validate_decision_labels(raw_labels, rubric)
+        except DecisionAdapterError as exc:
+            # The message quotes model output, which must not reach the public comment.
+            raise DecisionAdapterError("agy returned an invalid verdict") from exc
         return Review(
-            labels=validate_decision_labels(raw_labels, rubric),
+            labels=labels,
             reasons=reasons,
             critical_points=points[:MAX_CRITICAL_POINTS],
         )
