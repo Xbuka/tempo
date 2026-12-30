@@ -41,7 +41,7 @@ L2 = 1.0
 
 
 def load_sessions(gold_signals: Path) -> list[Session]:
-    """Read labeled sessions from the redacted Gold ``session_signals`` table."""
+    """Read labeled sessions from the redacted Gold ``labeled_sessions`` table."""
     with duckdb.connect() as conn:
         cur = conn.execute(
             "SELECT timestamp_utc, model, content_redacted FROM read_parquet(?) "
