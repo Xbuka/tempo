@@ -17,6 +17,7 @@
 
 ## Conventions & Guardrails
 - PR-only into `main` with Option A PR Artifacts (`Contract` + HEAD-pinned `Proof`, `Review`, `Decisions`). **All HITL review surfaces (`GOLD_REVIEW.md`, checklists) live strictly in PR Artifacts**, never dumped in PR descriptions.
+- The `pr-artifacts` status turns green only when the four exist for HEAD and the review says approve; a `needs-owner` PR also waits for the owner's approval (LAG-ADR-016).
 - Keep source files **`<= 750` lines**; **zero vendor SDKs** (stdlib HTTP / `OTLP/HTTP`); **zero Ollama** (local `$0` engine is Boiuna's `llm-homelab`/`capoeira`).
 - **Bronze RO invariant:** never mutate raw sessions/traces/corpora and never weaken `DEFAULT_PROTECTED_PATHS` guards silently.
 - Never commit `.storage/`, `__pycache__/`, or `*.pyc`; keep exact canary fingerprints in `.gitleaksignore`.
