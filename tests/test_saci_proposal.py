@@ -132,3 +132,41 @@ def test_model_links_are_neutralised_and_the_rubric_is_recorded(tmp_path) -> Non
     rubric = "\n".join(proposal.render_rubric(load_rubric(RUBRIC)))
     assert all(f"| {dim} |" in rubric for dim in DIMS)
     assert "<details>" in rubric and "</details>" in rubric
+
+
+QUESTIONS = """# ADR
+
+## Questions (round 1)
+
+### Q1. Where?
+Status: open
+
+### Q2. Which?
+Status: answered
+
+```
+### not a heading
+Status: open
+```
+"""
+
+
+@pytest.mark.parametrize(
+    ("text", "count"),
+    [
+        ("# ADR\nUse a port.", 0),
+        (QUESTIONS, 1),
+        (QUESTIONS + "\n## Questions (round 2)\n### Q3. When?\nStatus: open\n", 2),
+        ("## Questions\n1. Where does it run?\n", None),
+        ("## Questions\n### Q1. Where?\nRecommendation: yes\n", None),
+        ("## Questions\n### Where?\nStatus: open\n", None),
+    ],
+)
+def test_open_questions_are_counted_or_reported_unreadable(text, count) -> None:
+    assert proposal.open_questions(text) == count
+
+
+def test_open_questions_are_shown_and_do_not_change_the_verdict(tmp_path) -> None:
+    code, out = _run(tmp_path, FakeAgy(), QUESTIONS)
+    assert code == proposal.EXIT_PASS
+    assert "Open questions: 1." in out

@@ -32,6 +32,41 @@ def _span(text: str) -> str:
     return " ".join(text.split()).replace("`", "")
 
 
+def open_questions(text: str) -> int | None:
+    """Open questions in the `## Questions` sections (lago LAG-STD-002), None if unreadable."""
+    sections: list[list[str | None]] = []
+    current: list[str | None] | None = None
+    fenced, readable = False, True
+    for line in text.splitlines():
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        if fenced:
+            continue
+        if line.startswith("## "):
+            current = None
+            if re.match(r"## Questions\b", line):
+                current = []
+                sections.append(current)
+        elif current is None:
+            continue
+        elif line.startswith("### "):
+            readable &= bool(re.match(r"### Q\d+\.", line))
+            current.append(None)
+        elif current and line.startswith("Status:"):
+            current[-1] = line.removeprefix("Status:").strip()
+    statuses = [status for section in sections for status in section]
+    if not all(sections) or any(s not in ("open", "answered") for s in statuses):
+        readable = False
+    return statuses.count("open") if readable else None
+
+
+def render_questions(text: str) -> list[str]:
+    """Advisory line: it never changes pass or fail."""
+    count = open_questions(text)
+    shown = "unreadable question block" if count is None else str(count)
+    return [f"Open questions: {shown}.", ""]
+
+
 def render(name: str, review: Review) -> list[str]:
     lines = [
         f"### `{name}`: {'PASS' if review.passed else 'FAIL'}",
@@ -74,12 +109,15 @@ def judge(root: Path, rubric: dict[str, Any], adapter: AgyReviewAdapter) -> tupl
     for path in files:
         name = path.relative_to(root).as_posix()
         try:
-            review = adapter.review(path.read_text(encoding="utf-8"), rubric)
+            text = path.read_text(encoding="utf-8")
+            review = adapter.review(text, rubric)
         except (DecisionAdapterError, OSError, UnicodeDecodeError) as exc:
             lines += [f"### `{name}`: ERROR", "", f"The judge could not decide: {exc}", ""]
             code = EXIT_ERROR
             continue
         lines += render(name, review)
+        if path.suffix == ".md":
+            lines += render_questions(text)
         if not review.passed:
             code = max(code, EXIT_FAIL)
     return code, lines
