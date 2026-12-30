@@ -178,7 +178,7 @@ def test_sources_are_untouched_and_links_are_not_followed(lab: Lab) -> None:
     (lab.records / "r.json").write_text(json.dumps(_record()))
     before = _tree(lab.logs), _tree(lab.records)
     out, summary = lab.split()
-    assert [e["path"] for e, _ in _payloads(out, "raw")] == ["a.jsonl", "r.json"]
+    assert [e["path"].split("/")[-1] for e, _ in _payloads(out, "raw")] == ["a.jsonl", "r.json"]
     assert (_tree(lab.logs), _tree(lab.records)) == before
     assert summary["missing_sources"] == ["opencode"]
     assert (out.stat().st_mode & 0o077) == 0

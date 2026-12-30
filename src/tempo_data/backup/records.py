@@ -22,10 +22,25 @@ MAX_BYTES = 1_000_000
 MAX_TEXT = 4_096  # longer strings are not scanned: some patterns slow down on them
 WITHHELD = "withheld"
 _REPOS = frozenset(
-    ["lago", "quilombo", "chapeleira", "escarlate", "tempo", "capoeira", "paje", ".github", "llm-homelab", "agent-harness"]
+    [
+        "lago",
+        "quilombo",
+        "chapeleira",
+        "escarlate",
+        "tempo",
+        "capoeira",
+        "paje",
+        ".github",
+        "llm-homelab",
+        "agent-harness",
+    ]
 )
-_AGENTS = frozenset(["claude", "codex", "antigravity", "opencode", "pi", "freebuff", "grio", "hkit", "ci", "none"])
-_PROVIDERS = frozenset(["anthropic", "openai", "google", "antigravity", "openrouter", "local", "none"])
+_AGENTS = frozenset(
+    ["claude", "codex", "antigravity", "opencode", "pi", "freebuff", "grio", "hkit", "ci", "none"]
+)
+_PROVIDERS = frozenset(
+    ["anthropic", "openai", "google", "antigravity", "openrouter", "local", "none"]
+)
 _MODEL = re.compile(
     r"none|(claude|gpt|gemini|qwen|llama|mistral|kimi|glm|deepseek|o[134])(-[A-Za-z0-9.]{1,12}){0,6}"
 )
@@ -93,7 +108,16 @@ def _match(value: str | None, pattern: re.Pattern[str]) -> str | None:
 
 def _ci_copy(record: dict[str, Any]) -> dict[str, Any]:
     """Build the CI copy from an explicit field list; nothing else is carried over."""
-    cost_keys = ["tokens_in", "tokens_out", "cached_tokens", "reasoning_tokens", "usd", "latency_s", "quota_units", "quota_kind"]
+    cost_keys = [
+        "tokens_in",
+        "tokens_out",
+        "cached_tokens",
+        "reasoning_tokens",
+        "usd",
+        "latency_s",
+        "quota_units",
+        "quota_kind",
+    ]
     acceptance = record["acceptance"]
     copy: dict[str, Any] = {
         "schema_version": record["schema_version"],
