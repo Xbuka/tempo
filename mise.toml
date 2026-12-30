@@ -5,6 +5,7 @@
 python = "3.13"
 uv = "latest"
 gitleaks = "8.28.0"
+age = "1.2.1"
 lefthook = "2.3.3"
 
 # `mise install` after cloning also installs the Git hooks.

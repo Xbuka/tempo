@@ -1,0 +1,44 @@
+schema_version: spec/1
+id: TEM-S-016
+repo: tempo
+app: mefisto
+milestone: TEM-M-V1.0
+title: Sign, encrypt and upload the backup sets, with a restore drill
+why: The split stages data that still lives only on the Mac.
+delivery: implemented-unverified
+risk_class: high
+owner_only: false
+depends_on:
+  - TEM-S-014
+in_scope:
+  - Signed age objects, create-only upload to OCI without an SDK, daily caps, resume and local alerts
+  - Confirm only after the provider confirms every object of a class
+  - A restore command that verifies, decrypts and checks checksums and SQLite integrity
+  - Install instructions with a launchd plist
+out_of_scope:
+  - Installing or running anything on the Mac, creating keys and uploading real data
+  - Replaying batches into one history
+  - The CI job that reads the records class (phase 4)
+anchors:
+  - path: src/tempo_data/backup/run.py
+    symbol: Job
+    kind: file_new
+verify_layers:
+  - unit
+  - security
+acs:
+  - id: AC-1
+    layer: unit
+    statement: A run uploads both classes, confirms only complete uploads, resumes after a cap or error and restores the same bytes
+    oracle: pytest with a fake bucket
+    recipe: uv run pytest -q tests/test_backup_upload.py
+    threshold: "100% pass"
+  - id: AC-2
+    layer: security
+    statement: Uploads are create-only, a tampered object is refused before decryption, and raw is never encrypted to the CI key
+    oracle: pytest on the request, the object format and the config
+    recipe: uv run pytest -q tests/test_backup_upload.py
+    threshold: "100% pass"
+tasks:
+  - TEM-T-016-01
+updated: "2026-12-30"
