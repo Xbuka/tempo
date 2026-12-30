@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from tempo_data.judge_eval import EvalError, load_rubric, rubric_sha
-from tempo_data.saci.adapters.gemini_review import GeminiReviewAdapter, Review
+from tempo_data.saci.adapters.agy_review import AgyReviewAdapter, Review
 from tempo_data.saci.port import DecisionAdapterError
 
 EXIT_PASS, EXIT_FAIL, EXIT_ERROR = 0, 1, 2
@@ -44,9 +44,7 @@ def render(name: str, review: Review) -> list[str]:
     return lines
 
 
-def judge(
-    root: Path, rubric: dict[str, Any], adapter: GeminiReviewAdapter
-) -> tuple[int, list[str]]:
+def judge(root: Path, rubric: dict[str, Any], adapter: AgyReviewAdapter) -> tuple[int, list[str]]:
     files = sorted(p for p in root.rglob("*") if p.is_file())
     if not files:
         return EXIT_ERROR, ["No proposal text was received, so nothing was approved.", ""]
@@ -70,15 +68,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rubric", type=Path, required=True)
     parser.add_argument("--proposals", type=Path, required=True, help="directory of proposals")
     parser.add_argument("--out", type=Path, required=True, help="Markdown verdict path")
-    parser.add_argument("--model", default=GeminiReviewAdapter.DEFAULT_MODEL)
-    parser.add_argument("--endpoint", default=GeminiReviewAdapter.DEFAULT_ENDPOINT)
+    parser.add_argument("--model", default=AgyReviewAdapter.DEFAULT_MODEL)
+    parser.add_argument("--agy-bin", default="agy", help="path to the Antigravity CLI")
     args = parser.parse_args(argv)
     try:
         rubric = load_rubric(args.rubric)
     except EvalError as exc:
         print(f"tempo-judge-proposal: {exc}", file=sys.stderr)
         return EXIT_ERROR
-    adapter = GeminiReviewAdapter(model=args.model, endpoint=args.endpoint)
+    adapter = AgyReviewAdapter(model=args.model, binary=args.agy_bin)
     code, lines = judge(args.proposals, rubric, adapter)
     header = [
         "## Proposal judge",
