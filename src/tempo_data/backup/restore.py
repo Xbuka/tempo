@@ -122,6 +122,10 @@ def restore(
         "batches": len(batches),
         "incomplete_batches": incomplete,
         "chain_gaps": gaps,
+        "newest": {
+            kind: max(b["manifest"]["created_at"] for k, b in batches.items() if k[0] == kind)
+            for kind, _ in batches
+        },
         "entries": written,
         "mismatched": mismatched,
     }

@@ -57,6 +57,8 @@ def write_json(path: Path, value: Any) -> None:
     tmp = path.with_name(path.name + ".tmp")
     with open(tmp, "w", encoding="utf-8", opener=lambda p, f: os.open(p, f, 0o600)) as fh:
         json.dump(value, fh, indent=2, sort_keys=True)
+        fh.flush()
+        os.fsync(fh.fileno())
     os.replace(tmp, path)
 
 
@@ -73,6 +75,8 @@ class _Set:
         target = self.directory / name
         with open(target, "xb", opener=lambda p, f: os.open(p, f, 0o600)) as fh:
             fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())  # a staged batch may wait days before it is sent
         self.entries.append(Entry(length=len(data), sha256=_digest(data), payload=name, **fields))
 
 

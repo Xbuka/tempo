@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import fcntl
+import hashlib
 import json
 import os
 import shutil
@@ -102,7 +103,7 @@ class Job:
         self.own = self.work / "tempo-backup.d"  # the only folder this job deletes in
         self.state = self.work / "state.json"
         self.summary: dict[str, Any] = {"uploaded": {n: 0 for n in CLASSES}, "capped": []}
-        self.summary |= {"errors": {}, "missing": 0}
+        self.summary |= {"errors": {}, "missing": 0, "failed": []}
 
     def _spend(self, name: str, size: int) -> bool:
         """Count the attempt before sending, so a resend loop still hits the cap."""
@@ -139,15 +140,28 @@ class Job:
         (staging / "pending.json").unlink(missing_ok=True)
         shutil.rmtree(staging, ignore_errors=True)
 
+    def _fingerprint(self, name: str) -> str:
+        """Which keys a staged batch was built with."""
+        public = self.signing_key.public_key().public_bytes_raw().hex()
+        text = json.dumps([self.config.recipients(name), public])
+        return hashlib.sha256(text.encode()).hexdigest()
+
     def _waiting(self, name: str) -> bool:
         """True when an unconfirmed batch of this class is staged."""
         staging = self._staging(name)
-        if not (staging / "pending.json").exists():
-            shutil.rmtree(staging, ignore_errors=True)
+        try:
+            pending = json.loads((staging / "pending.json").read_text())
+            batch, previous = pending["batch"], pending["previous_batch"][name]
+            progress = staging / "progress.json"
+            keys = json.loads(progress.read_text())["keys"] if progress.exists() else None
+        except (OSError, ValueError, KeyError, TypeError):
+            shutil.rmtree(staging, ignore_errors=True)  # never finished, or damaged
             return False
-        batch = json.loads((staging / "pending.json").read_text())["batch"]
-        if load_state(self.state)["last_batch"].get(name) == batch:
-            self._discard(staging)  # confirmed just before an interruption
+        head = load_state(self.state)["last_batch"].get(name)
+        # Confirmed just before an interruption, built on a state that is gone, or for
+        # keys that were replaced: nothing here may be confirmed, so stage it again.
+        if head == batch or head != previous or keys not in (None, self._fingerprint(name)):
+            self._discard(staging)
             return False
         return True
 
@@ -168,7 +182,8 @@ class Job:
             staging = self._staging(name)
             staging.mkdir(mode=0o700)
             os.replace(out / name, staging / name)
-            shutil.copyfile(out / "pending.json", staging / "pending.json")
+            # Written last and atomically: its presence means the batch is complete.
+            write_json(staging / "pending.json", json.loads((out / "pending.json").read_text()))
         shutil.rmtree(out)
 
     def _send(self, name: str) -> None:
@@ -193,12 +208,16 @@ class Job:
                 self.signing_key,
                 self.encrypt,
             )
-            progress = {"objects": names, "sent": [], "bytes": 0}
+            digests = {n: _sha256(objects_dir / n) for n in names}
+            progress = {"objects": names, "sha256": digests, "sent": [], "bytes": 0}
+            progress["keys"] = self._fingerprint(name)
             write_json(progress_path, progress)
         for file in progress["objects"]:
             if file in progress["sent"]:
                 continue
             body = (objects_dir / file).read_bytes()
+            if hashlib.sha256(body).hexdigest() != progress["sha256"][file]:
+                raise objects.Damaged("staged object changed")
             if not self._spend(name, len(body)):
                 self.summary["capped"].append(name)
                 return
@@ -214,20 +233,30 @@ class Job:
         confirm(self.state, staging, classes=(name,), last_raw=last_raw)
         self._discard(staging)
 
+    def _attempt(self, name: str) -> None:
+        try:
+            self._send(name)
+        except objects.Damaged as exc:
+            self._discard(self._staging(name))  # the next run reads the sources again
+            self.summary["failed"].append(describe(exc))
+        except Exception as exc:  # a failing class does not block the other
+            self.summary["failed"].append(describe(exc))
+
     def run(self) -> dict[str, Any]:
         sources = load_sources(self.config.sources)
         self._prepare(sources)
-        fresh = [name for name in CLASSES if not self._waiting(name)]
+        waiting = [name for name in CLASSES if self._waiting(name)]
+        for name in waiting:  # send first: a failing split must not hold these back
+            self._attempt(name)
+        fresh = [name for name in CLASSES if name not in waiting]
         if fresh:
-            self._split(fresh, sources)
-        failure: Exception | None = None
-        for name in CLASSES:  # a failing class does not block the other
             try:
-                self._send(name)
+                self._split(fresh, sources)
             except Exception as exc:
-                failure = exc
-        if failure is not None:
-            raise failure
+                self.summary["failed"].append(describe(exc))
+            else:
+                for name in fresh:
+                    self._attempt(name)
         return self.summary
 
     def check_stale(self) -> None:
@@ -238,6 +267,10 @@ class Job:
         since = last["at"] if last else marker.read_text()
         if self.now() - datetime.fromisoformat(since.replace("Z", "+00:00")) > STALE_AFTER:
             self.alert("no raw upload confirmed for 3 days")
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def describe(exc: Exception) -> str:
@@ -257,11 +290,13 @@ def run(job: Job) -> int:
             return 1
         try:
             summary = job.run()
-        except Exception as exc:
+        except Exception as exc:  # the class only: a message can hold a path or identifier
             job.alert(f"backup failed: {describe(exc)}")
             job.check_stale()
             return 2
         job.check_stale()
+    for failure in summary["failed"]:
+        job.alert(f"backup failed: {failure}")
     if summary["capped"]:
         job.alert("daily upload cap reached")
     if summary["errors"]:
@@ -269,6 +304,8 @@ def run(job: Job) -> int:
     if summary["missing"]:
         job.alert("a source that should be there is missing")
     print(json.dumps(summary, sort_keys=True))
+    if summary["failed"]:
+        return 2
     return 1 if summary["capped"] or summary["errors"] or summary["missing"] else 0
 
 

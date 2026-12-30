@@ -6,8 +6,10 @@ header and ciphertext, so it is verified before any private key is used.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
+import os
 import subprocess
 import tarfile
 import uuid
@@ -49,6 +51,10 @@ def _tar(manifest: dict[str, Any], payloads: list[tuple[str, bytes]]) -> bytes:
     return buffer.getvalue()
 
 
+class Damaged(RuntimeError):
+    """A staged file is not what was written. The batch is staged again."""
+
+
 def _groups(set_dir: Path, entries: list[dict[str, Any]], limit: int):
     """Yield (entries, payloads) of at most `limit` plaintext bytes; big entries are parted."""
     group: list[dict[str, Any]] = []
@@ -56,9 +62,11 @@ def _groups(set_dir: Path, entries: list[dict[str, Any]], limit: int):
     size = 0
     for entry in entries:
         parts = max(1, -(-entry["length"] // limit))
+        digest = hashlib.sha256()
         with open(set_dir / entry["payload"], "rb") as fh:
             for part in range(parts):
                 data = fh.read(limit)
+                digest.update(data)
                 if group and size + len(data) > limit:
                     yield group, payloads
                     group, payloads, size = [], [], 0
@@ -66,6 +74,8 @@ def _groups(set_dir: Path, entries: list[dict[str, Any]], limit: int):
                 group.append(entry | {"payload": name, "part": part, "parts": parts})
                 payloads.append((name, data))
                 size += len(data)
+        if digest.hexdigest() != entry["sha256"]:
+            raise Damaged("staged payload changed")
     yield group, payloads  # the last group, or one empty object for an empty batch
 
 
@@ -86,7 +96,10 @@ def build(
         part = manifest | {"entries": entries, "object": index, "objects": total}
         cipher = encrypt(_tar(part, payloads), recipients)
         name = f"{index:05d}"
-        (out_dir / name).write_bytes(header + signing_key.sign(header + cipher) + cipher)
+        with open(out_dir / name, "wb") as fh:
+            fh.write(header + signing_key.sign(header + cipher) + cipher)
+            fh.flush()
+            os.fsync(fh.fileno())
         names.append(name)
     return names
 

@@ -265,3 +265,58 @@ def test_real_age_round_trip(tmp_path: Path) -> None:
     cipher = objects.age_encrypt(b"payload", [recipient])
     assert b"payload" not in cipher
     assert objects.age_decrypt(cipher, identity) == b"payload"
+
+
+def _cap_raw(lab: Lab) -> Path:
+    (lab.logs / "a.jsonl").write_bytes(b'{"n":1}\n' * 500)
+    lab.caps["raw"] = {"objects": 1, "bytes": 10_000_000}
+    assert lab.run() == 1
+    lab.caps["raw"] = {"objects": 50, "bytes": 10_000_000}
+    lab.time += timedelta(days=1)
+    return lab.tmp / "work" / "tempo-backup.d" / "staging-raw"
+
+
+def _assert_recovered(lab: Lab) -> None:
+    lab.time += timedelta(days=1)
+    assert lab.run() == 0
+    [restored] = {p.read_bytes() for p in (lab.tmp / "out").rglob("a.jsonl")} or [None]
+    assert restored is None or restored == (lab.logs / "a.jsonl").read_bytes()
+    assert load_state(lab.tmp / "work" / "state.json")["files"]
+
+
+@pytest.mark.parametrize("damage", ["pending", "object", "state"])
+def test_damaged_or_orphaned_staging_is_never_confirmed_and_recovers(lab: Lab, damage: str) -> None:
+    staging = _cap_raw(lab)
+    if damage == "pending":
+        (staging / "pending.json").write_text('{"ba')
+    elif damage == "object":
+        last = sorted((staging / "objects").iterdir())[-1]
+        last.write_bytes(last.read_bytes()[:-5])
+        assert lab.run() == 2
+        assert load_state(lab.tmp / "work" / "state.json")["files"] == {}
+    else:
+        (lab.tmp / "work" / "state.json").unlink()
+    _assert_recovered(lab)
+
+
+def test_new_keys_rebuild_a_waiting_batch(lab: Lab) -> None:
+    _cap_raw(lab)
+    lab.key = Ed25519PrivateKey.generate()
+    before = len(lab.bucket["raw-b"])
+    assert lab.run() == 0
+    for body in lab.bucket["raw-b"][before:]:
+        objects.open_object(body, lab.key.public_key(), _fake_decrypt)
+
+
+def test_a_failing_split_does_not_hold_a_waiting_batch(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _cap_raw(lab)
+
+    def full_disk(*args: object, **kwargs: object) -> None:
+        raise OSError("disk")
+
+    monkeypatch.setattr(run_module, "split", full_disk)
+    assert lab.run() == 2
+    assert load_state(lab.tmp / "work" / "state.json")["files"]
+    assert "backup failed: OSError" in lab.alerts

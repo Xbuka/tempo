@@ -84,7 +84,9 @@ records). The Always Free tenancy holds 20 GB in all.
 A macOS notification says when the run could not start or failed, a source could not be read
 or is missing, a daily cap was reached, or no raw upload was confirmed for 3 days. A capped
 or failed class keeps its staged batch in `work_dir/tempo-backup.d` (plaintext, owner-only)
-and resumes from it; the other class goes on.
+and resumes from it; the other class goes on. A batch built for other keys, or on a state
+that is gone, is dropped and staged again. If the raw key is replaced because it was lost,
+also delete `work_dir/state.json` so that everything is sent again.
 
 ## Restore drill (phase 3 is done only after it; repeat every 6 months)
 
@@ -100,4 +102,5 @@ uv run tempo-backup restore --objects objects --identity raw-key.txt \
 It verifies each signature before decrypting, checks every checksum, runs
 `PRAGMA integrity_check` on full SQLite copies and prints counts. Entries stay in one folder
 per batch; each batch's `manifest.json` names the previous confirmed batch. A missing
-batch shows as `chain_gaps`, so download the whole bucket.
+batch in the middle shows as `chain_gaps`, so download the whole bucket. A missing last batch
+cannot show there: compare `newest` with the date of the last run.
