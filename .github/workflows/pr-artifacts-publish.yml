@@ -55,7 +55,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Xbuka/quilombo
-          ref: d5cc91647e9d7644261299156f37f1d26463e8f2
+          ref: 1814f8f03376b55de4be1105cd6266ca65c5bad4
           persist-credentials: false
           sparse-checkout: |
             scripts
