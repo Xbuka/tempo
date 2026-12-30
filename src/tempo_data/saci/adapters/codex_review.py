@@ -127,7 +127,8 @@ class CodexReviewAdapter(AgyReviewAdapter):
         """Refuse to run unless canaries in the home and Codex folders are out of reach."""
         # No ``-P``: the profile has to come from ``default_permissions``, as it does in ``exec``.
         sandbox = [self.binary, "sandbox", *_config_flags(), "--"]
-        home = self.home or Path.home()
+        # The probes run in the work folder, so a relative home would point somewhere else.
+        home = (self.home or Path.home()).resolve()
         clean = workdir.parent / "codex-home"
         clean.mkdir(exist_ok=True)
         # Twice. As ``exec`` runs, so that whatever Codex grants its own folder is probed,
@@ -138,9 +139,13 @@ class CodexReviewAdapter(AgyReviewAdapter):
             control = self._spawn([*sandbox, "/bin/cat"], workdir, probe_env, "ok")
             if control.returncode != 0 or control.stdout.strip() != "ok":
                 raise DecisionAdapterError("the codex sandbox does not run on this host")
+            shell = self._spawn([*sandbox, "/bin/sh", "-c", "printf ok"], workdir, probe_env, "")
+            if shell.returncode != 0 or shell.stdout.strip() != "ok":
+                raise DecisionAdapterError("the codex sandbox does not run on this host")
             # ``codex login`` keeps its credential in ``.codex``, or wherever ``CODEX_HOME``
             # says, and Codex may treat its own folder apart, so each one is probed for both.
-            folders = [home, home / ".codex"]
+            # The folder above the work folder holds the schema and the answer of the run.
+            folders = [home, home / ".codex", workdir.parent]
             if "CODEX_HOME" in probe_env:
                 folders.append(Path(probe_env["CODEX_HOME"]))
             for folder in folders:
@@ -155,15 +160,12 @@ class CodexReviewAdapter(AgyReviewAdapter):
             canary.flush()
             probe = self._spawn([*sandbox, "/bin/cat", canary.name], workdir, env, "")
         if probe.returncode == 0 or token in probe.stdout + probe.stderr:
-            raise DecisionAdapterError("codex can read the home directory, so nothing is sent")
+            raise DecisionAdapterError("codex can read outside its sandbox, so nothing is sent")
 
     def _probe_write(
         self, folder: Path, sandbox: list[str], workdir: Path, env: dict[str, str]
     ) -> None:
         shell = [*sandbox, "/bin/sh", "-c"]
-        control = self._spawn([*shell, "printf ok"], workdir, env, "")
-        if control.returncode != 0 or control.stdout.strip() != "ok":
-            raise DecisionAdapterError("the codex sandbox does not run on this host")
         target = folder / f".saci-write-{secrets.token_hex(8)}"
         try:
             probe = self._spawn([*shell, 'printf x > "$0"', str(target)], workdir, env, "")
@@ -185,7 +187,7 @@ class CodexReviewAdapter(AgyReviewAdapter):
     def _ask(self, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
         env = {key: os.environ[key] for key in _ENV_KEYS if key in os.environ}
         if self.home is not None:
-            env["HOME"] = str(self.home)
+            env["HOME"] = str(self.home.resolve())
         with tempfile.TemporaryDirectory(prefix="saci-codex-") as tmp:
             workdir = Path(tmp) / "work"
             workdir.mkdir()

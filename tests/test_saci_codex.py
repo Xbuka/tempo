@@ -164,7 +164,7 @@ def test_nothing_is_sent_when_the_codex_folder_can_be_read(tmp_path) -> None:
             return _done(command, 0, "read")
         return codex(command, **kwargs)
 
-    with pytest.raises(DecisionAdapterError, match="can read the home"):
+    with pytest.raises(DecisionAdapterError, match="can read outside"):
         CodexReviewAdapter(home=tmp_path, run=run).ask("prompt", review._SCHEMA)
     assert codex.runs == []
 
