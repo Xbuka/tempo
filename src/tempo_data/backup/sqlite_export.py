@@ -5,13 +5,15 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-import re
 import sqlite3
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
+
+BACKUP_DEADLINE_S = 600.0
 
 
 @contextmanager
@@ -23,7 +25,14 @@ def snapshot(db_path: Path) -> Iterator[Path]:
         try:
             target = sqlite3.connect(copy)
             try:
-                source.backup(target)
+                deadline = time.monotonic() + BACKUP_DEADLINE_S
+
+                def check(status: int, remaining: int, total: int) -> None:
+                    # Called on busy retries too, so a locked store cannot hang the run.
+                    if time.monotonic() > deadline:
+                        raise TimeoutError("sqlite backup deadline")
+
+                source.backup(target, pages=1000, progress=check)
             finally:
                 target.close()
         finally:
@@ -71,10 +80,11 @@ def rows(db_path: Path) -> Iterator[tuple[str, str, str]]:
     conn = sqlite3.connect(f"{db_path.as_uri()}?mode=ro", uri=True)
     conn.text_factory = _text
     try:
-        for table, sql in _tables(conn):
+        for table, _ in _tables(conn):
             info = conn.execute(f"PRAGMA table_info({_quote(table)})").fetchall()
             columns = [c[1] for c in info]
-            if re.search(r"(?i)\bWITHOUT\s+ROWID\s*;?\s*$", sql):
+            # SQLite itself says whether a table has a rowid; the SQL text varies.
+            if conn.execute(f"PRAGMA table_list({_quote(table)})").fetchone()[4]:
                 keys = [c[1] for c in sorted(info, key=lambda c: c[5]) if c[5]]
             else:
                 keys = ["_rowid_"]

@@ -41,8 +41,15 @@ _AGENTS = frozenset(
 _PROVIDERS = frozenset(
     ["anthropic", "openai", "google", "antigravity", "openrouter", "local", "none"]
 )
+# A model name is a family followed only by versions and these words: a local alias can
+# carry a client or person name, so any other word is withheld.
+_MODEL_PART = (
+    r"(\d{1,8}(\.\d{1,3})?[bkm]?|opus|sonnet|haiku|fable|pro|flash|lite|mini|nano|codex|max"
+    r"|latest|preview|thinking|coder|instruct|turbo|oss|high|low|medium|next)"
+)
 _MODEL = re.compile(
-    r"none|(claude|gpt|gemini|qwen|llama|mistral|kimi|glm|deepseek|o[134])(-[A-Za-z0-9.]{1,12}){0,6}"
+    r"none|(claude|gpt|gemini|qwen\d?(\.\d)?|llama|mistral|kimi|glm|deepseek|o[134])"
+    rf"(-{_MODEL_PART}){{0,6}}"
 )
 _RECORD_ID = re.compile(r"run-[0-9a-f]{7,40}-[0-9]{1,9}")
 _HEX = re.compile(r"[0-9a-f]{7,64}")

@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from tempo_data.backup import split as split_module
+from tempo_data.backup import sqlite_export
 from tempo_data.backup.sources import Source, load_sources
 from tempo_data.backup.split import confirm, main, split
 
@@ -309,3 +311,47 @@ def test_a_stale_batch_cannot_be_confirmed(lab: Lab) -> None:
     confirm(lab.state, second)
     with pytest.raises(ValueError, match="split again"):
         confirm(lab.state, first)
+
+
+def test_model_alias_and_source_names_stay_out_of_the_records_class(lab: Lab) -> None:
+    (lab.records / "r.json").write_text(json.dumps(_record(model="qwen-AcmeCorp-layoffs")))
+    lab.sources.append(Source("acme_merger", "files", lab.tmp / "absent"))
+    out, _ = lab.split()
+    [(_, data)] = _payloads(out, "run_record")
+    assert json.loads(data)["model"] == "withheld"
+    assert "acme" not in (out / "run_record" / "manifest.json").read_text().lower()
+    assert _manifest(out, "run_record")["missing_sources"] == 2  # the absent database too
+    (lab.records / "s.json").write_text(json.dumps(_record(model="claude-sonnet-5-6")))
+    out, _ = lab.split()
+    assert any(
+        json.loads(d)["model"] == "claude-sonnet-5-6" for _, d in _payloads(out, "run_record")
+    )
+
+
+@pytest.mark.parametrize("options", ["WITHOUT ROWID, STRICT", "WITHOUT ROWID -- c"])
+def test_without_rowid_is_read_from_sqlite(lab: Lab, options: str) -> None:
+    lab.sql(f"CREATE TABLE k (a TEXT PRIMARY KEY, b TEXT) {options}")
+    assert lab.split()[1]["errors"] == {}
+
+
+def test_a_locked_store_times_out_instead_of_hanging(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lab.sql("CREATE TABLE m (b TEXT)")
+    monkeypatch.setattr(sqlite_export, "BACKUP_DEADLINE_S", 0.2)
+    lock = sqlite3.connect(lab.db, isolation_level=None)
+    lock.execute("BEGIN EXCLUSIVE")
+    try:
+        assert lab.split()[1]["errors"] == {"TimeoutError": 1}
+    finally:
+        lock.close()
+
+
+def test_an_unreadable_records_directory_is_reported(
+    lab: Lab, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def denied(path: object) -> list[str]:
+        raise PermissionError
+
+    monkeypatch.setattr(split_module.os, "listdir", denied)
+    assert lab.split()[1]["errors"] == {"PermissionError": 1}

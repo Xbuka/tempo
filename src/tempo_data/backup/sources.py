@@ -34,10 +34,13 @@ class Source:
             return
         base = self.root.resolve()
         for path in sorted(self.root.glob(self.pattern)):
-            if path.is_symlink() or not path.is_file():
-                continue
-            if not path.resolve().is_relative_to(base):
-                continue
+            try:
+                if path.is_symlink() or not path.is_file():
+                    continue
+                if not path.resolve().is_relative_to(base):
+                    continue
+            except OSError:
+                pass  # still yielded: reading it fails and is counted
             yield path.relative_to(self.root).as_posix(), path
 
     def blind_spots(self) -> int:

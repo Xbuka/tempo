@@ -183,11 +183,15 @@ class _Splitter:
     def run_records(self, directories: list[Path], gate: RecordGate) -> dict[str, int]:
         rejected: dict[str, int] = {}
         for directory in directories:
-            for path in sorted(directory.glob("*.json")):
-                if path.is_symlink() or not path.is_file():
-                    continue
+            try:  # listdir, unlike glob, reports a directory it cannot read
+                names = sorted(n for n in os.listdir(directory) if n.endswith(".json"))
+            except OSError as exc:
+                self._error(exc)
+                continue
+            for path in (directory / n for n in names):
                 try:
-                    self.record(path, gate, rejected)
+                    if not path.is_symlink() and path.is_file():
+                        self.record(path, gate, rejected)
                 except Exception as exc:  # one bad record must not stop the backup
                     self._error(exc)
         return rejected
@@ -256,7 +260,7 @@ def split(
             manifest["last_raw_confirmed"] = state["last_raw_confirmed"]
             manifest["rejected"] = sum(rejected.values())
             manifest["errors"] = splitter.errors
-            manifest["missing_sources"] = missing
+            manifest["missing_sources"] = len(missing)  # names are free text
         write_json(group.directory / MANIFEST, manifest)
     pending = {"batch": batch, "files": splitter.files}
     pending |= {"previous_batch": {name: state["last_batch"].get(name) for name in CLASSES}}
@@ -291,7 +295,10 @@ def confirm(
         state["records"] = sorted(set(state["records"]) | set(pending["records"]))
     state["last_batch"] |= {name: pending["batch"] for name in classes}
     if last_raw is not None:
-        state["last_raw_confirmed"] = last_raw
+        # CI reads this value, so only a time and a size are kept.
+        at = datetime.fromisoformat(str(last_raw["at"]).replace("Z", "+00:00"))
+        stamp = at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        state["last_raw_confirmed"] = {"at": stamp, "bytes": int(last_raw["bytes"])}
     state_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     write_json(state_path, state)
 
