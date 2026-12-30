@@ -1,0 +1,95 @@
+"""Judge architecture proposals (ADRs and specs) and write a Markdown verdict.
+
+Exit codes: 0 all pass, 1 a proposal was rejected, 2 the judge could not decide.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+from typing import Any
+
+from tempo_data.judge_eval import EvalError, load_rubric, rubric_sha
+from tempo_data.saci.adapters.gemini_review import GeminiReviewAdapter, Review
+from tempo_data.saci.port import DecisionAdapterError
+
+EXIT_PASS, EXIT_FAIL, EXIT_ERROR = 0, 1, 2
+
+
+def _clean(text: str) -> str:
+    """One line, with no mentions, HTML or table breaks coming from model output."""
+    flat = " ".join(text.split())
+    for old, new in (("@", "@\u200b"), ("<", "&lt;"), ("|", "\\|")):
+        flat = flat.replace(old, new)
+    return flat
+
+
+def render(name: str, review: Review) -> list[str]:
+    lines = [
+        f"### `{name}`: {'PASS' if review.passed else 'FAIL'}",
+        "",
+        "| Dimension | Verdict | Reason |",
+        "| --- | --- | --- |",
+    ]
+    for dim, label in review.labels.items():
+        lines.append(f"| {dim} | {label} | {_clean(review.reasons.get(dim, ''))} |")
+    lines.append("")
+    if review.critical_points:
+        lines.append("**Critical points**")
+        lines.extend(f"- {_clean(point)}" for point in review.critical_points)
+    else:
+        lines.append("No critical points.")
+    lines.append("")
+    return lines
+
+
+def judge(
+    root: Path, rubric: dict[str, Any], adapter: GeminiReviewAdapter
+) -> tuple[int, list[str]]:
+    files = sorted(p for p in root.rglob("*") if p.is_file())
+    if not files:
+        return EXIT_ERROR, ["No proposal text was received, so nothing was approved.", ""]
+    code, lines = EXIT_PASS, []
+    for path in files:
+        name = path.relative_to(root).as_posix()
+        try:
+            review = adapter.review(path.read_text(encoding="utf-8"), rubric)
+        except (DecisionAdapterError, OSError, UnicodeDecodeError) as exc:
+            lines += [f"### `{name}`: ERROR", "", f"The judge could not decide: {exc}", ""]
+            code = EXIT_ERROR
+            continue
+        lines += render(name, review)
+        if not review.passed:
+            code = max(code, EXIT_FAIL)
+    return code, lines
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Judge architecture proposals with saci")
+    parser.add_argument("--rubric", type=Path, required=True)
+    parser.add_argument("--proposals", type=Path, required=True, help="directory of proposals")
+    parser.add_argument("--out", type=Path, required=True, help="Markdown verdict path")
+    parser.add_argument("--model", default=GeminiReviewAdapter.DEFAULT_MODEL)
+    parser.add_argument("--endpoint", default=GeminiReviewAdapter.DEFAULT_ENDPOINT)
+    args = parser.parse_args(argv)
+    try:
+        rubric = load_rubric(args.rubric)
+    except EvalError as exc:
+        print(f"tempo-judge-proposal: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    adapter = GeminiReviewAdapter(model=args.model, endpoint=args.endpoint)
+    code, lines = judge(args.proposals, rubric, adapter)
+    header = [
+        "## Proposal judge",
+        "",
+        f"Rubric `{rubric.get('id', '?')}` (`{rubric_sha(args.rubric)}`), model `{args.model}`.",
+        "",
+    ]
+    args.out.write_text("\n".join(header + lines), encoding="utf-8")
+    print("\n".join(header + lines))
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -504,7 +504,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--provider",
-        choices=("gemini-decisions", "jev", "local-engine", "command"),
+        choices=("gemini-decisions", "jev", "local-engine", "command", "gemini-review"),
         default=None,
         help="pluggable saci DecisionPort provider for model dims",
     )

@@ -14,7 +14,13 @@ from typing import Any, Protocol, runtime_checkable
 
 from tempo_data.medallion import redact_text
 
-PROVIDERS: tuple[str, ...] = ("gemini-decisions", "jev", "local-engine", "command")
+PROVIDERS: tuple[str, ...] = (
+    "gemini-decisions",
+    "jev",
+    "local-engine",
+    "command",
+    "gemini-review",
+)
 _PROBABILITY_KEYS = ("noul", "probability", "yes_probability", "score", "confidence", "value")
 
 
@@ -204,6 +210,14 @@ def build_decision_adapter(
             api_key=api_key,
             timeout_s=timeout_s,
             pass_threshold=0.5 if pass_threshold is None else pass_threshold,
+        )
+    if name == "gemini-review":
+        from tempo_data.saci.adapters.gemini_review import GeminiReviewAdapter
+
+        return GeminiReviewAdapter(
+            model=model or GeminiReviewAdapter.DEFAULT_MODEL,
+            endpoint=endpoint or GeminiReviewAdapter.DEFAULT_ENDPOINT,
+            api_key=api_key,
         )
     if name == "jev":
         from tempo_data.saci.adapters.jev_http import JevHttpAdapter
