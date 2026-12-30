@@ -355,3 +355,34 @@ def test_an_unreadable_records_directory_is_reported(
 
     monkeypatch.setattr(split_module.os, "listdir", denied)
     assert lab.split()[1]["errors"] == {"PermissionError": 1}
+
+
+def test_linked_session_files_are_read_only_from_allowed_folders(lab: Lab) -> None:
+    temporary = lab.tmp / "temporary"
+    temporary.mkdir()
+    (temporary / "kept.jsonl").write_text('{"n":1}\n')
+    private = lab.tmp / "private.jsonl"
+    private.write_text('{"secret":1}\n')
+    (lab.logs / "kept.jsonl").symlink_to(temporary / "kept.jsonl")
+    (lab.logs / "outside.jsonl").symlink_to(private)
+    (lab.logs / "gone.jsonl").symlink_to(temporary / "gone.jsonl")
+    (lab.logs / "sub").mkdir()
+    (lab.logs / "again").symlink_to(lab.logs / "sub")  # a link inside the root hides nothing
+    lab.sources = [Source("pi", "jsonl", lab.logs, "**/*.jsonl", (temporary,))]
+    out, summary = lab.split()
+    assert [(e["path"], d) for e, d in _payloads(out, "raw")] == [("kept.jsonl", b'{"n":1}\n')]
+    assert summary["errors"] == {"linked_file_not_followed": 1}
+    assert summary["broken_links"] == 1
+    confirm(lab.state, out)
+
+    (temporary / "kept.jsonl").unlink()  # macOS emptied the folder: what was sent stays sent
+    out, summary = lab.split()
+    assert summary["raw"] == 0 and summary["broken_links"] == 2
+
+
+def test_the_default_pi_store_keeps_following_when_listed_in_a_config(tmp_path: Path) -> None:
+    [pi] = [s for s in load_sources(None) if s.name == "pi"]
+    config = tmp_path / "sources.json"
+    config.write_text(json.dumps([{"name": "pi", "kind": "jsonl", "root": str(pi.root)}]))
+    [again] = [s for s in load_sources(config) if s.name == "pi"]
+    assert again.follow == pi.follow != ()

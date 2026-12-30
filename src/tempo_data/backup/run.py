@@ -104,7 +104,7 @@ class Job:
         self.own = self.work / "tempo-backup.d"  # the only folder this job deletes in
         self.state = self.work / "state.json"
         self.summary: dict[str, Any] = {"uploaded": {n: 0 for n in CLASSES}, "capped": []}
-        self.summary |= {"errors": {}, "missing": 0, "failed": []}
+        self.summary |= {"errors": {}, "missing": 0, "failed": [], "broken_links": 0}
 
     def _spend(self, name: str, size: int) -> bool:
         """Count the attempt before sending, so a resend loop still hits the cap."""
@@ -171,6 +171,7 @@ class Job:
         out = self.own / "split"
         shutil.rmtree(out, ignore_errors=True)
         result = split(sources, self.config.run_records_dirs, self.state, out)
+        self.summary["broken_links"] = result["broken_links"]
         for kind, count in result["errors"].items():
             self.summary["errors"][kind] = self.summary["errors"].get(kind, 0) + count
         # A store that was configured, or backed up before, and is gone is worth an alert.

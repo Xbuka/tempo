@@ -1,0 +1,30 @@
+schema_version: task/1
+id: TEM-T-017-01
+spec: TEM-S-017
+milestone: TEM-M-V1.0
+repo: tempo
+title: Follow allowed linked files in the backup
+objective: Stage linked session files safely and count the links left out.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: src/tempo_data/backup/sources.py
+    symbol: Source
+    kind: class
+touch:
+  - src/tempo_data/backup/sources.py
+  - src/tempo_data/backup/split.py
+  - src/tempo_data/backup/run.py
+  - tests/test_backup_split.py
+  - docs/ops/agent-backup.md
+  - docs/specs/TEM-S-017-backup-linked-files.yaml
+  - docs/tasks/TEM-T-017-01.yaml
+  - docs/milestones/v1.0.yaml
+tests_frozen: []
+verify_commands:
+  - uv run pytest -q tests/test_backup_split.py tests/test_backup_upload.py
+done_when: The tests and contract validation pass.
+max_diff_lines: 300
+updated: "2026-12-30"

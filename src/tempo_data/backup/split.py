@@ -87,6 +87,7 @@ class _Splitter:
         self.files: dict[str, Any] = {}  # state updates, applied only on confirm
         self.records: dict[str, list[str]] = {name: [] for name in CLASSES}
         self.errors: dict[str, int] = {}
+        self.broken_links = 0
 
     def _error(self, exc: BaseException | str, count: int = 1) -> None:
         name = exc if isinstance(exc, str) else type(exc).__name__
@@ -170,6 +171,10 @@ class _Splitter:
                 return False
             if unseen := source.blind_spots():
                 self._error("unreadable_or_linked_directory", unseen)
+            outside, broken = source.links()
+            if outside:
+                self._error("linked_file_not_followed", outside)
+            self.broken_links += broken  # nothing left to back up, so not an error
             files = list(source.files())
         except OSError as exc:
             self._error(exc)
@@ -282,6 +287,7 @@ def split(
         "rejected": rejected,
         "missing_sources": missing,
         "errors": splitter.errors,
+        "broken_links": splitter.broken_links,
     }
 
 
