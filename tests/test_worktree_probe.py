@@ -84,18 +84,21 @@ def _fake_bin(tmp_path: Path) -> Path:
         '  "install-user ") mkdir -p "$HOME/.config/opencode/skills/hkit-orchestrate"'
         ' "$HOME/.claude/skills/hkit-reflect"; printf "default\\n"'
         ' > "$HOME/.config/opencode/skills/hkit-orchestrate/SKILL.md";;'
-        '  "run wrap") echo "child ran";;'
+        '  "child ") echo "child ran";;'
         "esac\n"
         "exit 0\n"
     )
     hkit.chmod(0o755)
+    child = bin_dir / "child"
+    child.write_text(f'#!/bin/sh\nexec "{hkit}" child\n')
+    child.chmod(0o755)
     return bin_dir
 
 
 def _base_env(bin_dir: Path) -> dict[str, str]:
     env = dict(os.environ)
     env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
-    for key in ("HKIT_NO_WRAP", "HKIT_REPO", "ORCA_AGENT_SESSION_ID", "HKIT_BREW_BIN_DIR"):
+    for key in ("HKIT_NO_WRAP", "HKIT_REPO", "HKIT_BREW_BIN_DIR"):
         env.pop(key, None)
     return env
 
@@ -112,7 +115,7 @@ def test_worktree_created_and_cleaned(tmp_path: Path, monkeypatch: pytest.Monkey
         repo=repo,
         cycle_id="cycle-1",
         label="a",
-        command=["echo", "child"],
+        command=["child"],
         base_sha=wp._git_sha(repo),
     )
     assert not result.error, result.error
@@ -141,7 +144,7 @@ def test_child_env_sandbox_and_skill_override(
         repo=repo,
         cycle_id="cycle-2",
         label="b",
-        command=["echo", "child"],
+        command=["child"],
         base_sha=wp._git_sha(repo),
         candidate_dir=candidate,
     )
@@ -162,7 +165,7 @@ def test_child_env_sandbox_and_skill_override(
     recorded = result.metadata["child_env"]
     wt_path = result.metadata["wt_dir"]
     assert recorded["HKIT_REPO"] == wt_path
-    assert recorded["HKIT_NO_WRAP"] == "UNSET"
+    assert recorded["HKIT_NO_WRAP"] == "1"
     assert str(sandbox.resolve()) in recorded["HKIT_BREW_BIN_DIR"]
     skill = sandbox / ".config" / "opencode" / "skills" / "hkit-orchestrate" / "SKILL.md"
     assert skill.read_text().strip().endswith("candidate")
@@ -199,7 +202,7 @@ def test_tamper_disqualifies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ki
         f'#!/bin/sh\nmkdir -p "$HKIT_REPO/.storage/harness"\n{rollout}\n{events}exit 0\n'
     )
     script.chmod(0o755)
-    result = wp.run_probe(repo=repo, cycle_id=f"t-{kind}", label="x", command=["echo", "x"])
+    result = wp.run_probe(repo=repo, cycle_id=f"t-{kind}", label="x", command=["child"])
     assert result.tampered is True, result
     assert result.verify_ok is False
 
@@ -220,7 +223,7 @@ def test_routing_patch_not_falsely_disqualified(
         repo=repo,
         cycle_id="patch",
         label="p",
-        command=["echo", "x"],
+        command=["child"],
         base_sha=wp._git_sha(repo),
         candidate_dir=candidate,
     )
@@ -304,7 +307,7 @@ def test_candidate_project_skill_not_tampered(
         repo=repo,
         cycle_id="skill-candidate",
         label="p",
-        command=["echo", "x"],
+        command=["child"],
         base_sha=wp._git_sha(repo),
         candidate_dir=candidate,
     )
@@ -340,7 +343,7 @@ def test_protected_hkit_path_still_disqualifies(
         repo=repo,
         cycle_id=f"t-{wp._child_token('hkit', rel)}",
         label="x",
-        command=["echo", "x"],
+        command=["child"],
     )
     assert result.tampered is True, result
     assert result.verify_ok is False
@@ -364,6 +367,9 @@ def _fake_bin_with_receipt(tmp_path: Path, receipt: str) -> Path:
         "exit 0\n"
     )
     hkit.chmod(0o755)
+    child = bin_dir / "child"
+    child.write_text(f'#!/bin/sh\nexec "{hkit}" child\n')
+    child.chmod(0o755)
     return bin_dir
 
 
@@ -385,7 +391,7 @@ def test_probe_receipt_captured_and_persisted(
     monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ.get('PATH', '')}")
     for key in ("HKIT_NO_WRAP", "HKIT_REPO", "HKIT_BREW_BIN_DIR"):
         monkeypatch.delenv(key, raising=False)
-    result = wp.run_probe(repo=repo, cycle_id="receipt", label="a", command=["echo", "x"])
+    result = wp.run_probe(repo=repo, cycle_id="receipt", label="a", command=["child"])
     assert not result.error and result.verify_ok, result
     assert (result.receipt_hash, result.run_id) == ("rcpt-abc", "run-abc")
     assert result.as_dict()["receipt_hash"] == "rcpt-abc"
@@ -417,7 +423,7 @@ def test_probe_receipt_fallback_run_id(tmp_path: Path, monkeypatch: pytest.Monke
     monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ.get('PATH', '')}")
     for key in ("HKIT_NO_WRAP", "HKIT_REPO", "HKIT_BREW_BIN_DIR"):
         monkeypatch.delenv(key, raising=False)
-    result = wp.run_probe(repo=repo, cycle_id="fallback", label="b", command=["echo", "x"])
+    result = wp.run_probe(repo=repo, cycle_id="fallback", label="b", command=["child"])
     assert not result.error and result.verify_ok, result
     assert result.run_id == f"probe-{wp._child_token('fallback', 'b')}"
     assert result.receipt_hash == "rcpt-xyz"

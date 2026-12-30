@@ -492,7 +492,7 @@ class TestLiveJudge:
         monkeypatch.setenv("HKIT_JUDGE_LIVE", "1")
         monkeypatch.delenv("HKIT_DETERMINISTIC", raising=False)
         monkeypatch.setattr("tempo_data.vision_judge.shutil.which", lambda _: "/bin/opencode")
-        monkeypatch.setattr(vision_judge, "_resolve_vision_model", lambda _repo: "offline:model")
+        monkeypatch.setattr(vision_judge, "_resolve_vision_model", lambda: "offline:model")
 
     def test_live_valid_json_validates_and_passes(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self._live_env(monkeypatch)
@@ -580,7 +580,7 @@ class TestLiveJudge:
         monkeypatch.delenv("HKIT_DETERMINISTIC", raising=False)
         monkeypatch.delenv("LLM_MODE", raising=False)
         monkeypatch.delenv("HKIT_LOCAL_VISION_URL", raising=False)
-        monkeypatch.setattr(vision_judge, "_resolve_vision_model", lambda _repo: "offline:model")
+        monkeypatch.setattr(vision_judge, "_resolve_vision_model", lambda: "offline:model")
 
         verdict = vision_judge.run_visual_judge(
             self._request(), repo=tmp_path, offline=False, affected=[], failures=[]
@@ -593,7 +593,7 @@ class TestLiveJudge:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.delenv("HKIT_JUDGE_LIVE", raising=False)
-        monkeypatch.setattr(vision_judge, "_resolve_vision_model", lambda _repo: "unresolved")
+        monkeypatch.setattr(vision_judge, "_resolve_vision_model", lambda: "unresolved")
         monkeypatch.setattr(
             subprocess,
             "run",
@@ -657,7 +657,7 @@ class TestLocalVisionJudge:
             monkeypatch.setenv(vision_judge.LOCAL_VISION_URL_ENV, url)
             monkeypatch.delenv("LLM_MODE", raising=False)
             monkeypatch.setattr(
-                vision_judge, "_resolve_vision_model", lambda _repo: "llamacpp/inkling-2-mini"
+                vision_judge, "_resolve_vision_model", lambda: "llamacpp/inkling-2-mini"
             )
 
             verdict = vision_judge.run_visual_judge(
@@ -695,7 +695,7 @@ class TestLocalVisionJudge:
         )
         monkeypatch.delenv("LLM_MODE", raising=False)
         monkeypatch.setattr(
-            vision_judge, "_resolve_vision_model", lambda _repo: "llamacpp/inkling-2-mini"
+            vision_judge, "_resolve_vision_model", lambda: "llamacpp/inkling-2-mini"
         )
 
         verdict = vision_judge.run_visual_judge(

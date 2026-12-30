@@ -1,9 +1,8 @@
 """Unified ``tempo-dream`` CLI: dream-loop, orchestrate, bootstrap, mine and eval.
 
 The repository is resolved exclusively from ``--repo`` / ``HKIT_REPO`` / cwd;
-there is no path derived from this file's location. Pool models come from the
-Rust core via ``hkit route --pool <pool> --format json`` (see ``dream_loop``),
-so no second harness.yaml parser is kept here.
+there is no path derived from this file's location. Pool models come from
+``model_pool`` (``TEMPO_MODEL_<POOL>``), see ``dream_loop``.
 """
 
 from __future__ import annotations

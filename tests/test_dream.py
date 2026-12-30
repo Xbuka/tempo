@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -192,22 +191,7 @@ def test_resolves_model_chain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     assert resolve_model(tmp_path, "dreamer") == "override/model"
 
     monkeypatch.delenv("HKIT_DREAM_MODEL")
-    bindir = tmp_path / "bin"
-    bindir.mkdir()
-    fake = bindir / "hkit"
-    fake.write_text(
-        "#!/bin/sh\n"
-        'for arg in "$@"; do\n'
-        '  if [ "$arg" = "dreamer" ]; then\n'
-        '    printf \'%s\' \'{"pool":"dreamer","primary":"custom/model"}\'\n'
-        "    exit 0\n"
-        "  fi\n"
-        "done\n"
-        "printf '%s' '{}'\n",
-        encoding="utf-8",
-    )
-    fake.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
+    monkeypatch.setenv("TEMPO_MODEL_DREAMER", "custom/model")
     assert resolve_model(tmp_path, "dreamer") == "custom/model"
     assert resolve_model(tmp_path, "unknown") == DEFAULT_MODEL
 

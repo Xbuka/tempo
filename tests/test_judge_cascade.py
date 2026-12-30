@@ -145,7 +145,7 @@ def _ok(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_p0_fail_short_circuits_ai(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = _repo_with_config(tmp_path, _cfg(jev=_jev(), system2=_s2(trigger="always")))
     monkeypatch.setattr(judge, "_stop_receipt", lambda _repo: DENY_RECEIPT)
-    post, runner, route = Spy({}), Spy(_verdict()), Spy('{"primary":"rev"}')
+    post, runner, route = Spy({}), Spy(_verdict()), Spy("rev")
     sc = judge.run_pr(repo, None, None, jev_post=post, system2_runner=runner, route_runner=route)
     assert not post.calls and not runner.calls and not route.calls
     assert sc["verdict"] == "FAIL"
@@ -180,7 +180,7 @@ def test_jev_low_confidence_escalates_to_system2(
     repo = _repo_with_config(tmp_path, _cfg(jev=_jev(), system2=_s2()))
     _ok(monkeypatch)
     post = Spy({"answers": [{"confidence": 0.30}]})
-    runner, route = Spy(_verdict("NEEDS_CHANGES", "G1")), Spy('{"primary":"rev"}')
+    runner, route = Spy(_verdict("NEEDS_CHANGES", "G1")), Spy("rev")
     sc = judge.run_pr(repo, None, None, jev_post=post, system2_runner=runner, route_runner=route)
     assert post.calls and runner.calls and route.calls
     assert sc["judge_path"] == "escalated_system2"
@@ -197,7 +197,7 @@ def test_risk_path_escalation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     (repo / "schemas").mkdir()
     (repo / "schemas" / "new.json").write_text("{}", encoding="utf-8")
     post = Spy({"answers": [{"confidence": 0.99}]})
-    runner, route = Spy(_verdict()), Spy('{"primary":"rev"}')
+    runner, route = Spy(_verdict()), Spy("rev")
     sc = judge.run_pr(repo, None, None, jev_post=post, system2_runner=runner, route_runner=route)
     assert sc["jev_summary"]["risk_hit"] is True
     assert sc["jev_summary"]["escalate"] is True
@@ -211,7 +211,7 @@ def test_diff_files_escalate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     for i in range(2):
         (repo / f"note{i}.txt").write_text("x", encoding="utf-8")
     post = Spy({"answers": [{"confidence": 0.99}]})
-    runner, route = Spy(_verdict()), Spy('{"primary":"rev"}')
+    runner, route = Spy(_verdict()), Spy("rev")
     sc = judge.run_pr(repo, None, None, jev_post=post, system2_runner=runner, route_runner=route)
     assert sc["jev_summary"]["escalate"] is True
     assert "changed files" in sc["jev_summary"]["reason"]
@@ -226,7 +226,7 @@ def test_offline_skip_omits_semantic_pillar(
         tmp_path, _cfg(jev=_jev(on_offline="skip"), system2=_s2(trigger="always"))
     )
     _ok(monkeypatch)
-    post, runner, route = Spy(OSError("offline")), Spy(_verdict()), Spy('{"primary":"rev"}')
+    post, runner, route = Spy(OSError("offline")), Spy(_verdict()), Spy("rev")
     sc = judge.run_pr(repo, None, None, jev_post=post, system2_runner=runner, route_runner=route)
     assert post.calls and not runner.calls and not route.calls
     assert sc["jev_summary"]["offline"] is True
@@ -238,7 +238,7 @@ def test_offline_skip_omits_semantic_pillar(
 def test_offline_escalate_runs_system2(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = _repo_with_config(tmp_path, _cfg(jev=_jev(), system2=_s2()))
     _ok(monkeypatch)
-    post, runner, route = Spy(OSError("offline")), Spy(_verdict()), Spy('{"primary":"rev"}')
+    post, runner, route = Spy(OSError("offline")), Spy(_verdict()), Spy("rev")
     sc = judge.run_pr(repo, None, None, jev_post=post, system2_runner=runner, route_runner=route)
     assert post.calls and runner.calls
     assert sc["judge_path"] == "escalated_system2"
@@ -246,16 +246,11 @@ def test_offline_escalate_runs_system2(tmp_path: Path, monkeypatch: pytest.Monke
 
 # --- 7. route reviewer family exclusion -----------------------------------
 def test_select_reviewer_exclude_family(tmp_path: Path) -> None:
-    route = Spy('{"primary":"reviewer-x"}')
-    assert jc.select_reviewer(tmp_path, "arch_reviewer", None, runner=route) == "reviewer-x"
-    assert "--exclude-family" not in route.calls[0][0][0]
-    route2 = Spy('{"primary":"reviewer-x"}')
-    jc.select_reviewer(tmp_path, "arch_reviewer", "claude", runner=route2)
-    args = route2.calls[0][0][0]
-    assert args[args.index("--exclude-family") + 1] == "claude"
-    route3 = Spy('{"primary":"reviewer-x"}')
-    jc.select_reviewer(tmp_path, "arch_reviewer", "", runner=route3)
-    assert "--exclude-family" not in route3.calls[0][0][0]
+    route = Spy("reviewer-x")
+    assert jc.select_reviewer("arch_reviewer", None, resolve=route) == "reviewer-x"
+    jc.select_reviewer("arch_reviewer", "claude", resolve=route)
+    jc.select_reviewer("arch_reviewer", "", resolve=route)
+    assert [call[0][1] for call in route.calls] == [None, "claude", None]
 
 
 # --- 8. CLI pr threads --implementer-family ------------------------------
@@ -265,7 +260,7 @@ def test_cli_pr_implementer_family(
     repo = _repo_with_config(tmp_path, _cfg(jev=_jev(), system2=_s2(trigger="always")))
     _ok(monkeypatch)
     post = Spy({"answers": [{"confidence": 0.90}]})
-    runner, route = Spy(_verdict()), Spy('{"primary":"rev"}')
+    runner, route = Spy(_verdict()), Spy("rev")
     code = judge.main(
         ["pr", "--repo", str(repo), "--implementer-family", "claude"],
         jev_post=post,
@@ -274,8 +269,7 @@ def test_cli_pr_implementer_family(
     )
     assert code == 0
     assert json.loads(capsys.readouterr().out)["judge_path"] == "escalated_system2"
-    args = route.calls[0][0][0]
-    assert args[args.index("--exclude-family") + 1] == "claude"
+    assert route.calls[0][0][1] == "claude"
 
 
 # --- 9. blind compare end-to-end -----------------------------------------
@@ -311,7 +305,7 @@ def test_compare_escalates_to_system2_on_low_confidence(tmp_path: Path) -> None:
     labels = jc._anonymized("t", "s")
     post = Spy({"choice": labels["candidate_a"], "confidence": 0.20})
     runner = Spy({"choice": labels["candidate_b"], "confidence": 0.80})
-    route = Spy('{"primary":"rev"}')
+    route = Spy("rev")
     code, result = judge.run_compare(
         repo,
         task_id="t",
