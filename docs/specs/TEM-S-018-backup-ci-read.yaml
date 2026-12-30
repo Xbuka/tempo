@@ -1,0 +1,41 @@
+schema_version: spec/1
+id: TEM-S-018
+repo: tempo
+app: mefisto
+milestone: TEM-M-V1.0
+title: Read the records bucket in CI
+why: Phase 4 of the backup needs hosted runners to get the run records without the Mac.
+delivery: implemented-unverified
+risk_class: high
+owner_only: false
+depends_on:
+  - TEM-S-016
+in_scope:
+  - A pull-records command that lists, verifies, decrypts and writes records, printing counts only
+  - Quarantine list, size and flood limits, staleness and chain checks
+out_of_scope:
+  - The workflow, which lives in quilombo
+  - Secrets, keys and repository settings
+anchors:
+  - path: src/tempo_data/backup/pull.py
+    symbol: pull
+    kind: file_new
+verify_layers:
+  - unit
+  - security
+acs:
+  - id: AC-1
+    layer: unit
+    statement: Good objects yield their records, and stale, tampered or missing batches are reported
+    oracle: pytest with a fake bucket
+    recipe: uv run pytest -q tests/test_backup_pull.py
+    threshold: "100% pass"
+  - id: AC-2
+    layer: security
+    statement: A signature is verified before decryption, quarantined objects are not downloaded and a flood stops before any download
+    oracle: pytest records the downloads
+    recipe: uv run pytest -q tests/test_backup_pull.py
+    threshold: "100% pass"
+tasks:
+  - TEM-T-018-01
+updated: "2026-12-30"

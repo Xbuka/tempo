@@ -1,0 +1,29 @@
+schema_version: task/1
+id: TEM-T-018-01
+spec: TEM-S-018
+milestone: TEM-M-V1.0
+repo: tempo
+title: Add tempo-backup pull-records
+objective: Give CI a verified folder of run records from the records bucket.
+executor_hint: claude
+acs:
+  - AC-1
+  - AC-2
+anchors:
+  - path: src/tempo_data/backup/pull.py
+    symbol: pull
+    kind: file_new
+touch:
+  - src/tempo_data/backup/pull.py
+  - src/tempo_data/backup/oci.py
+  - src/tempo_data/backup/cli.py
+  - tests/test_backup_pull.py
+  - docs/specs/TEM-S-018-backup-ci-read.yaml
+  - docs/tasks/TEM-T-018-01.yaml
+  - docs/milestones/v1.0.yaml
+tests_frozen: []
+verify_commands:
+  - uv run pytest -q tests/test_backup_pull.py tests/test_backup_upload.py
+done_when: The tests and contract validation pass.
+max_diff_lines: 450
+updated: "2026-12-30"

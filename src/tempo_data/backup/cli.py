@@ -1,10 +1,11 @@
-"""`tempo-backup`: run the daily job, restore downloaded objects, create the signing key."""
+"""`tempo-backup`: the daily job, the restore, the signing key and the CI read of records."""
 
 from __future__ import annotations
 
 import argparse
 import base64
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -12,7 +13,8 @@ from pathlib import Path
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from tempo_data.backup import objects, restore, run
+from tempo_data.backup import objects, pull, restore, run
+from tempo_data.backup.oci import Uploader
 
 
 def new_signing_key(service: str) -> str:
@@ -37,6 +39,26 @@ def new_signing_key(service: str) -> str:
     return public.decode()
 
 
+def pull_records(args: argparse.Namespace) -> dict:
+    """The OCI identity comes from the environment, so it never shows in a command line."""
+    env = os.environ
+    client = Uploader(
+        env["OCI_REGION"],
+        env["OCI_NAMESPACE"],
+        f"{env['OCI_TENANCY_OCID']}/{env['OCI_API_USER_OCID']}/{env['OCI_API_FINGERPRINT']}",
+        env["OCI_API_KEY"].encode(),
+    )
+    bucket = env["BACKUP_RECORDS_BUCKET"]
+    return pull.pull(
+        client.list(bucket),
+        lambda name, size: client.get(bucket, name, size),
+        serialization.load_pem_public_key(args.verify_key.read_bytes()),
+        lambda cipher: objects.age_decrypt(cipher, args.identity),
+        args.out_dir,
+        pull.quarantine_list(args.quarantine),
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tempo-backup", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -49,6 +71,11 @@ def main(argv: list[str] | None = None) -> int:
     drill.add_argument("--out-dir", type=Path, required=True)
     signing = commands.add_parser("new-signing-key", help="macOS: create the signing key")
     signing.add_argument("--keychain-service", required=True)
+    reader = commands.add_parser("pull-records", help="CI: read and verify the records bucket")
+    reader.add_argument("--identity", type=Path, required=True, help="CI age private key file")
+    reader.add_argument("--verify-key", type=Path, required=True)
+    reader.add_argument("--out-dir", type=Path, required=True)
+    reader.add_argument("--quarantine", type=Path, help="object names accepted as bad")
     args = parser.parse_args(argv)
     try:
         if args.command == "run":
@@ -61,6 +88,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "new-signing-key":
             print(new_signing_key(args.keychain_service), end="")
             return 0
+        if args.command == "pull-records":
+            result = pull_records(args)
+            print(json.dumps(result, sort_keys=True))
+            return 1 if result["problems"] else 0
         verify_key = serialization.load_pem_public_key(args.verify_key.read_bytes())
         files = sorted(p for p in args.objects.rglob("*") if p.is_file())
         result = restore.restore(
