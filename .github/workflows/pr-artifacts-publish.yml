@@ -6,9 +6,11 @@ name: pr-artifacts-publish
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, edited]
+    types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled]
+  pull_request_review:
+    types: [submitted, dismissed]
   issue_comment:
-    types: [created, edited]
+    types: [created, edited, deleted]
   workflow_dispatch:
     inputs:
       pr:
@@ -27,8 +29,11 @@ jobs:
   publish:
     name: pr-artifacts-publish
     if: >-
-      (github.event_name != 'issue_comment' || (github.event.issue.pull_request && contains(github.event.comment.body, 'Reviewed SHA'))) &&
-      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      (github.event_name != 'issue_comment' || (github.event.issue.pull_request &&
+      (github.event.action != 'created' || contains(github.event.comment.body, 'Reviewed SHA') ||
+      contains(github.event.comment.body, '<!-- auto-review -->')))) &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event_name != 'pull_request_review' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -50,7 +55,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Xbuka/quilombo
-          ref: 7576f60fb8835a8c13f6f7520be2e8705f71bda1
+          ref: d5cc91647e9d7644261299156f37f1d26463e8f2
           persist-credentials: false
           sparse-checkout: |
             scripts
