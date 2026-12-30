@@ -28,6 +28,9 @@ def new_signing_key(service: str) -> str:
     # `security -i` reads commands from stdin, so the key never appears in a process list.
     command = f"add-generic-password -a tempo -s {service} -w {base64.b64encode(private).decode()}"
     subprocess.run(["security", "-i"], input=command + "\n", text=True, check=True)
+    # `security -i` may not report a failed command, so read the key back.
+    if run.keychain_secret(service) != private:
+        raise ValueError("the Keychain did not keep the new key; is the service already there?")
     public = key.public_key().public_bytes(
         serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
     )
@@ -49,7 +52,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "run":
-            return run.run(run.job_from_config(args.config))
+            try:
+                job = run.job_from_config(args.config)
+            except Exception as exc:  # under launchd nobody reads stderr
+                run.notify(f"backup could not start: {run.describe(exc)}")
+                return 2
+            return run.run(job)
         if args.command == "new-signing-key":
             print(new_signing_key(args.keychain_service), end="")
             return 0
@@ -63,6 +71,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     print(json.dumps(result, sort_keys=True))
     bad = result["bad_objects"] or result["mismatched"] or result["incomplete_batches"]
+    bad = bad or result["chain_gaps"]
     return 1 if bad or not result["entries"] + result["batches"] else 0
 
 

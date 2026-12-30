@@ -21,7 +21,11 @@ uv run tempo-backup new-signing-key --keychain-service tempo-backup-signing > si
 openssl genrsa -out oci.pem 3072 && openssl rsa -in oci.pem -pubout -out oci.pub.pem
 echo "add-generic-password -a tempo -s tempo-backup-oci -w $(base64 -i oci.pem | tr -d '\n')" \
   | security -i
+# With an administrator profile, register the public key; the answer shows the fingerprint.
+oci iam user api-key upload --user-id <mac-user-ocid> --key-file oci.pub.pem
 ```
+
+Keep the RSA key at 3072 bits: `security -i` limits the length of one line.
 
 ## Config
 
@@ -37,7 +41,8 @@ console or CLI after uploading the public API key.
   "user": "<mac-user-ocid>",
   "fingerprint": "<api-key-fingerprint>",
   "buckets": { "raw": "<raw-bucket>", "run_record": "<records-bucket>" },
-  "recipients": { "raw": ["<raw-public>"], "run_record": ["<raw-public>", "<ci-public>"] },
+  "raw_key": "<raw-age-public-key>",
+  "ci_key": "<ci-age-public-key>",
   "keychain": { "api_key": "tempo-backup-oci", "signing_key": "tempo-backup-signing" },
   "run_records_dirs": ["<path>"],
   "sources": "~/.config/tempo-backup/sources.json"
@@ -48,7 +53,7 @@ console or CLI after uploading the public API key.
 `hook_events` and Antigravity conversation databases have no default: add them, or leave
 `sources` out and they are not backed up.
 
-Optional: `object_bytes` (default 256 MB of plaintext per object) and `caps` (per class,
+Optional: `object_bytes` (default 128 MB of plaintext per object) and `caps` (per class,
 `objects` and `bytes` a day; defaults 100 objects and 2 GB for raw, 20 and 200 MB for
 records). The Always Free tenancy holds 20 GB in all.
 
@@ -66,7 +71,9 @@ records). The Always Free tenancy holds 20 GB in all.
     <string>run</string><string>--config</string><string>/path/to/config.json</string>
   </array>
   <key>WorkingDirectory</key><string>/path/to/tempo</string>
-  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>13</integer></dict>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>13</integer><key>Minute</key><integer>0</integer></dict>
+  <key>StandardErrorPath</key><string>/path/to/tempo-backup.log</string>
 </dict></plist>
 ```
 
@@ -74,9 +81,10 @@ records). The Always Free tenancy holds 20 GB in all.
 
 ## Alerts and state
 
-A macOS notification says when the run failed, a source could not be read, a daily cap was
-reached, or no raw upload was confirmed for 3 days. A capped or failed run keeps its staging
-directory in `work_dir` (plaintext, owner-only) and resumes from it.
+A macOS notification says when the run could not start or failed, a source could not be read
+or is missing, a daily cap was reached, or no raw upload was confirmed for 3 days. A capped
+or failed class keeps its staged batch in `work_dir/tempo-backup.d` (plaintext, owner-only)
+and resumes from it; the other class goes on.
 
 ## Restore drill (phase 3 is done only after it; repeat every 6 months)
 
@@ -91,4 +99,5 @@ uv run tempo-backup restore --objects objects --identity raw-key.txt \
 
 It verifies each signature before decrypting, checks every checksum, runs
 `PRAGMA integrity_check` on full SQLite copies and prints counts. Entries stay in one folder
-per batch; each batch's `manifest.json` names the previous confirmed batch.
+per batch; each batch's `manifest.json` names the previous confirmed batch. A missing
+batch shows as `chain_gaps`, so download the whole bucket.

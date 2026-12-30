@@ -16,9 +16,10 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from tempo_data.backup import objects
+from tempo_data.backup import run as run_module
 from tempo_data.backup.oci import Uploader
 from tempo_data.backup.restore import restore
-from tempo_data.backup.run import Config, Job, run
+from tempo_data.backup.run import Config, Job, load_config, run
 from tempo_data.backup.split import load_state
 
 RAW_KEY, CI_KEY = "age1rawexample", "age1ciexample"
@@ -39,8 +40,9 @@ class Lab:
         self.logs.mkdir()
         self.sources = tmp / "sources.json"
         entries = [{"name": "claude", "kind": "jsonl", "root": str(self.logs)}]
+        (tmp / "empty").mkdir()
         entries += [
-            {"name": n, "kind": "files", "root": str(tmp / "absent")}
+            {"name": n, "kind": "files", "root": str(tmp / "empty")}
             for n in ("pi", "antigravity_brain", "opencode")
         ]
         self.sources.write_text(json.dumps(entries))
@@ -69,7 +71,8 @@ class Lab:
             user="u",
             fingerprint="f",
             buckets={"raw": "raw-b", "run_record": "rec-b"},
-            recipients={"raw": [RAW_KEY], "run_record": [RAW_KEY, CI_KEY]},
+            raw_key=RAW_KEY,
+            ci_key=CI_KEY,
             keychain={},
             sources=self.sources,
             object_bytes=object_bytes,
@@ -101,7 +104,7 @@ def test_a_run_uploads_both_classes_and_restores_the_bytes(lab: Lab) -> None:
     (lab.logs / "a.jsonl").write_bytes(content)
     assert lab.run() == 0
     assert len(lab.bucket["raw-b"]) > 2 and len(lab.bucket["rec-b"]) == 1
-    assert not (lab.tmp / "work" / "staging").exists()
+    assert not list((lab.tmp / "work" / "tempo-backup.d").glob("staging-*"))
     result = lab.restore("raw-b")
     assert (result["bad_objects"], result["mismatched"], result["incomplete_batches"]) == (0, 0, 0)
     [restored] = (lab.tmp / "out").rglob("a.jsonl")
@@ -160,13 +163,76 @@ def test_a_tampered_object_is_refused_before_decrypting(lab: Lab) -> None:
     assert lab.restore("raw-b")["bad_objects"] == 1
 
 
-def test_recipients_that_would_give_ci_the_raw_class_are_refused(lab: Lab) -> None:
-    for recipients in (
-        {"raw": [RAW_KEY, CI_KEY], "run_record": [RAW_KEY, CI_KEY]},
-        {"raw": [CI_KEY], "run_record": [RAW_KEY, RAW_KEY]},
-    ):
-        with pytest.raises(ValueError, match="raw key"):
-            Config(**(lab.config().__dict__ | {"recipients": recipients}))
+def test_keys_must_differ_and_raw_is_never_for_ci(lab: Lab) -> None:
+    config = lab.config()
+    assert config.recipients("raw") == [RAW_KEY]
+    with pytest.raises(ValueError, match="different keys"):
+        Config(**(config.__dict__ | {"ci_key": RAW_KEY}))
+
+
+def test_the_documented_config_loads(tmp_path: Path) -> None:
+    text = Path(__file__).parents[1].joinpath("docs/ops/agent-backup.md").read_text()
+    path = tmp_path / "config.json"
+    path.write_text(text.split("```json\n")[1].split("```")[0])
+    assert load_config(path).object_bytes == 128_000_000
+
+
+@pytest.mark.parametrize("step", ["_discard", "confirm"])
+def test_an_interrupted_run_recovers(lab: Lab, monkeypatch: pytest.MonkeyPatch, step: str) -> None:
+    (lab.logs / "a.jsonl").write_text("{}\n")
+
+    def crash(*args: object, **kwargs: object) -> None:
+        raise KeyboardInterrupt
+
+    def confirm_then_crash(*args: object, **kwargs: object) -> None:
+        real_confirm(*args, **kwargs)
+        raise KeyboardInterrupt
+
+    real_confirm = run_module.confirm
+    with monkeypatch.context() as patch:
+        if step == "confirm":
+            patch.setattr(run_module, "confirm", confirm_then_crash)
+        else:
+            patch.setattr(run_module.Job, "_discard", crash)
+        with pytest.raises(KeyboardInterrupt):
+            lab.run()
+    for day in range(1, 3):
+        (lab.logs / "a.jsonl").write_text("{}\n" * (day + 1))
+        lab.time += timedelta(days=1)
+        assert lab.run() == 0
+    assert lab.restore("raw-b")["chain_gaps"] == 0
+
+
+def test_failing_records_do_not_stop_raw(lab: Lab) -> None:
+    lab.fail.add("rec-b")
+    for day in range(3):
+        (lab.logs / "a.jsonl").write_text("{}\n" * (day + 1))
+        assert lab.run() == 2
+        lab.time += timedelta(days=1)
+    assert len(lab.bucket["raw-b"]) == 3
+
+
+def test_a_missing_batch_shows_as_a_chain_gap(lab: Lab) -> None:
+    for day in range(3):
+        (lab.logs / "a.jsonl").write_text("{}\n" * (day + 1))
+        lab.run()
+    del lab.bucket["raw-b"][1]
+    assert lab.restore("raw-b")["chain_gaps"] == 1
+
+
+def test_a_vanished_store_alerts(lab: Lab) -> None:
+    (lab.logs / "a.jsonl").write_text("{}\n")
+    assert lab.run() == 0
+    lab.logs.rename(lab.tmp / "moved")
+    assert lab.run() == 1
+    assert "a source that should be there is missing" in lab.alerts
+
+
+def test_a_folder_the_job_did_not_create_is_left_alone(lab: Lab) -> None:
+    mine = lab.tmp / "work" / "tempo-backup.d" / "staging-raw" / "keep.txt"
+    mine.parent.mkdir(parents=True)
+    mine.write_text("mine")
+    assert lab.run() == 2 and mine.read_text() == "mine"
 
 
 def test_the_request_is_create_only_and_signed() -> None:

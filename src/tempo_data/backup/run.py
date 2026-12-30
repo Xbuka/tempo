@@ -1,7 +1,8 @@
 """The daily backup job: split, encrypt, sign, upload, confirm (LAG-ADR-011 phase 3).
 
-A staged split stays on disk until the provider confirmed all of it, so a run stopped by a
-daily cap or an error resumes where it left off. Messages carry counts and fixed words only.
+Each class has its own staged batch, which stays on disk until the provider confirmed all of
+it, so a run stopped by a daily cap or an error resumes where it left off and one class never
+blocks the other. Messages carry counts and fixed words only.
 """
 
 from __future__ import annotations
@@ -41,21 +42,24 @@ class Config:
     user: str
     fingerprint: str
     buckets: dict[str, str]
-    recipients: dict[str, list[str]]
+    raw_key: str  # age public key whose private half is only the owner's
+    ci_key: str  # age public key of the CI, never given the raw class
     keychain: dict[str, str]
     run_records_dirs: list[Path] = field(default_factory=list)
     sources: Path | None = None
-    object_bytes: int = 256_000_000
+    object_bytes: int = 128_000_000
     caps: dict[str, dict[str, int]] = field(default_factory=lambda: dict(DEFAULT_CAPS))
 
     def __post_init__(self) -> None:
-        raw, records = self.recipients["raw"], self.recipients["run_record"]
-        # The raw class must never be readable by the CI key (LAG-ADR-011 §2).
-        if len(raw) != 1 or len(set(records)) != 2 or raw[0] not in records:
-            raise ValueError("raw needs the raw key only; records need the raw and CI keys")
+        if not self.raw_key or not self.ci_key or self.raw_key == self.ci_key:
+            raise ValueError("raw_key and ci_key must be two different keys")
         for name in CLASSES:
             if self.caps[name]["bytes"] < self.object_bytes + self.object_bytes // 50:
                 raise ValueError("daily byte cap is below one object")
+
+    def recipients(self, name: str) -> list[str]:
+        """The raw class is for the raw key only (LAG-ADR-011 §2)."""
+        return [self.raw_key] if name == "raw" else [self.raw_key, self.ci_key]
 
 
 def load_config(path: Path) -> Config:
@@ -64,7 +68,8 @@ def load_config(path: Path) -> Config:
     values["run_records_dirs"] = [Path(d).expanduser() for d in values.get("run_records_dirs", [])]
     if values.get("sources"):
         values["sources"] = Path(values["sources"]).expanduser()
-    values["caps"] = DEFAULT_CAPS | values.get("caps", {})
+    caps = values.get("caps", {})
+    values["caps"] = {n: DEFAULT_CAPS[n] | caps.get(n, {}) for n in DEFAULT_CAPS}
     return Config(**values)
 
 
@@ -94,9 +99,10 @@ class Job:
 
     def __post_init__(self) -> None:
         self.work = self.config.work_dir
+        self.own = self.work / "tempo-backup.d"  # the only folder this job deletes in
         self.state = self.work / "state.json"
         self.summary: dict[str, Any] = {"uploaded": {n: 0 for n in CLASSES}, "capped": []}
-        self.summary["errors"] = {}
+        self.summary |= {"errors": {}, "missing": 0}
 
     def _spend(self, name: str, size: int) -> bool:
         """Count the attempt before sending, so a resend loop still hits the cap."""
@@ -113,16 +119,63 @@ class Job:
         write_json(path, usage)
         return True
 
-    def _split(self, out: Path, sources: list[Any]) -> None:
+    def _prepare(self, sources: list[Any]) -> None:
+        """Check the work folder before anything in it is deleted."""
+        work = self.work.resolve()
+        for root in [s.root for s in sources] + self.config.run_records_dirs:
+            if work.is_relative_to(root.resolve()) or root.resolve().is_relative_to(work):
+                raise ValueError("work_dir overlaps a source")
+        marker = self.own / ".tempo-backup"
+        if self.own.exists() and not marker.exists() and any(self.own.iterdir()):
+            raise ValueError("work folder was not created by this job")
+        self.own.mkdir(mode=0o700, parents=True, exist_ok=True)
+        marker.touch()
+
+    def _staging(self, name: str) -> Path:
+        return self.own / f"staging-{name}"
+
+    def _discard(self, staging: Path) -> None:
+        # pending.json goes first: a folder without it is never resumed.
+        (staging / "pending.json").unlink(missing_ok=True)
+        shutil.rmtree(staging, ignore_errors=True)
+
+    def _waiting(self, name: str) -> bool:
+        """True when an unconfirmed batch of this class is staged."""
+        staging = self._staging(name)
+        if not (staging / "pending.json").exists():
+            shutil.rmtree(staging, ignore_errors=True)
+            return False
+        batch = json.loads((staging / "pending.json").read_text())["batch"]
+        if load_state(self.state)["last_batch"].get(name) == batch:
+            self._discard(staging)  # confirmed just before an interruption
+            return False
+        return True
+
+    def _split(self, names: list[str], sources: list[Any]) -> None:
+        """Stage new batches for the classes that have none waiting."""
+        out = self.own / "split"
         shutil.rmtree(out, ignore_errors=True)
         result = split(sources, self.config.run_records_dirs, self.state, out)
         for kind, count in result["errors"].items():
             self.summary["errors"][kind] = self.summary["errors"].get(kind, 0) + count
+        # A store that was configured, or backed up before, and is gone is worth an alert.
+        known = {key.split(":", 1)[0] for key in load_state(self.state)["files"]}
+        if self.config.sources is not None:
+            known |= {i["name"] for i in json.loads(self.config.sources.read_text())}
+        known.add("run_records")
+        self.summary["missing"] = sum(name in known for name in result["missing_sources"])
+        for name in names:
+            staging = self._staging(name)
+            staging.mkdir(mode=0o700)
+            os.replace(out / name, staging / name)
+            shutil.copyfile(out / "pending.json", staging / "pending.json")
+        shutil.rmtree(out)
 
-    def _send(self, staging: Path, name: str) -> None:
-        """Upload one class of a staged split and confirm it once all objects are up."""
-        progress_path = staging / f"progress-{name}.json"
-        objects_dir = staging / f"objects-{name}"
+    def _send(self, name: str) -> None:
+        """Upload the staged batch of one class and confirm it once all objects are up."""
+        staging = self._staging(name)
+        progress_path = staging / "progress.json"
+        objects_dir = staging / "objects"
         if progress_path.exists():
             progress = json.loads(progress_path.read_text())
         else:
@@ -136,14 +189,12 @@ class Job:
                 manifest,
                 objects_dir,
                 self.config.object_bytes,
-                self.config.recipients[name],
+                self.config.recipients(name),
                 self.signing_key,
                 self.encrypt,
             )
-            progress = {"objects": names, "sent": [], "bytes": 0, "confirmed": False}
+            progress = {"objects": names, "sent": [], "bytes": 0}
             write_json(progress_path, progress)
-        if progress["confirmed"]:
-            return
         for file in progress["objects"]:
             if file in progress["sent"]:
                 continue
@@ -161,35 +212,20 @@ class Job:
         if name == "raw":
             last_raw = {"at": self.now().isoformat(), "bytes": progress["bytes"]}
         confirm(self.state, staging, classes=(name,), last_raw=last_raw)
-        progress["confirmed"] = True
-        write_json(progress_path, progress)
-
-    def _done(self, staging: Path, name: str) -> bool:
-        path = staging / f"progress-{name}.json"
-        return path.exists() and json.loads(path.read_text())["confirmed"]
+        self._discard(staging)
 
     def run(self) -> dict[str, Any]:
-        staging = self.work / "staging"
-        leftover = (staging / "pending.json").exists()
-        if not leftover:
-            self._split(staging, load_sources(self.config.sources))
-        records_done_before = leftover and self._done(staging, "run_record")
+        sources = load_sources(self.config.sources)
+        self._prepare(sources)
+        fresh = [name for name in CLASSES if not self._waiting(name)]
+        if fresh:
+            self._split(fresh, sources)
         failure: Exception | None = None
         for name in CLASSES:  # a failing class does not block the other
             try:
-                self._send(staging, name)
+                self._send(name)
             except Exception as exc:
                 failure = exc
-        if records_done_before:
-            # These records went out on an earlier day, and CI expects a batch every day.
-            daily = self.work / "staging-records"
-            try:
-                self._split(daily, [])
-                self._send(daily, "run_record")
-            finally:
-                shutil.rmtree(daily, ignore_errors=True)
-        if all(self._done(staging, name) for name in CLASSES):
-            shutil.rmtree(staging)
         if failure is not None:
             raise failure
         return self.summary
@@ -204,6 +240,12 @@ class Job:
             self.alert("no raw upload confirmed for 3 days")
 
 
+def describe(exc: Exception) -> str:
+    """The class, and the status code of an HTTP error: a message can hold identifiers."""
+    code = getattr(exc, "code", None)
+    return f"{type(exc).__name__} {code}" if isinstance(code, int) else type(exc).__name__
+
+
 def run(job: Job) -> int:
     """Run once under a lock and raise the local alerts. 0 complete, 1 partial, 2 failed."""
     job.work.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -215,8 +257,8 @@ def run(job: Job) -> int:
             return 1
         try:
             summary = job.run()
-        except Exception as exc:  # the class only: a message can hold a path or identifier
-            job.alert(f"backup failed: {type(exc).__name__}")
+        except Exception as exc:
+            job.alert(f"backup failed: {describe(exc)}")
             job.check_stale()
             return 2
         job.check_stale()
@@ -224,8 +266,10 @@ def run(job: Job) -> int:
         job.alert("daily upload cap reached")
     if summary["errors"]:
         job.alert("some sources could not be read")
+    if summary["missing"]:
+        job.alert("a source that should be there is missing")
     print(json.dumps(summary, sort_keys=True))
-    return 1 if summary["capped"] or summary["errors"] else 0
+    return 1 if summary["capped"] or summary["errors"] or summary["missing"] else 0
 
 
 def job_from_config(path: Path) -> Job:
