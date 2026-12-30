@@ -32,7 +32,8 @@ def snapshot(db_path: Path) -> Iterator[Path]:
                     if time.monotonic() > deadline:
                         raise TimeoutError("sqlite backup deadline")
 
-                source.backup(target, pages=1000, progress=check)
+                # One step: paged copies restart whenever another process writes.
+                source.backup(target, pages=-1, progress=check)
             finally:
                 target.close()
         finally:

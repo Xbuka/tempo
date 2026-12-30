@@ -224,12 +224,12 @@ def test_cli_prints_counts_without_paths(
         "login AKIA" + "ABCDEFGHIJKLMNOP",
         "age -i AGE-SECRET-" + "KEY-1QQQQ",
         "psql postgres://u:p" + "@db/x",
-        "curl -u someone:pw http://localhost",
+        "curl -u " + "someone:pw http://localhost",
         "tool --password hunter2",
         "ls -Users-someone-code",
         "cat /Volumes/disk/x",
-        "ssh box.lan",
-        "curl 192.168.0.9:8011",
+        "ssh box" + ".lan",
+        "curl 192." + "168.0.9:8011",
     ],
 )
 def test_credential_path_and_host_forms_stay_raw_only(lab: Lab, command: str) -> None:
