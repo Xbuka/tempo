@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import subprocess
 import tempfile
@@ -47,6 +48,8 @@ FEATURES_OFF = (
     "workspace_dependencies",
 )
 _TEXT_ITEMS = ("agent_message", "reasoning")
+# The refusal is published, so only a plain type name is quoted from the run, never its content.
+_ITEM_NAME = re.compile(r"[a-z_]{1,40}")
 
 
 def _config_flags() -> list[str]:
@@ -85,7 +88,10 @@ def _refuse_tool_use(events: str, *, finished: bool) -> None:
                 raise DecisionAdapterError("codex returned an unexpected event") from exc
             continue
         if is_item and item not in _TEXT_ITEMS:
-            raise DecisionAdapterError("codex tried to use a tool")
+            named = isinstance(item, str) and _ITEM_NAME.fullmatch(item)
+            raise DecisionAdapterError(
+                f"codex tried to use a tool (item type: {item if named else 'unnamed'})"
+            )
         answered = answered or (item == "agent_message" and event["type"] == "item.completed")
     if finished and not answered:
         raise DecisionAdapterError("codex reported no answer")
