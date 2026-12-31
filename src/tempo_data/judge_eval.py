@@ -22,6 +22,7 @@ from typing import Any
 
 import jsonschema
 
+from tempo_data.saci.port import sanitize_input
 from tempo_data.verify_common import load_schema
 
 RUBRIC_SCHEMA = "judge_rubric.schema.json"
@@ -265,13 +266,21 @@ def evaluate(
     rubric: dict[str, Any],
     gold: list[dict[str, Any]],
     command_predictor: Callable[[dict[str, Any]], dict[str, str]] | None = None,
+    *,
+    show_misses: bool = False,
 ) -> dict[str, Any]:
     """Return a validated-shaped eval report; FAIL when any dimension misses its threshold."""
     per_dim: dict[str, list[tuple[str, str]]] = {dim["id"]: [] for dim in rubric["dimensions"]}
     for case in gold:
         predicted = predict_case(case, rubric, command_predictor)
         for dim in rubric["dimensions"]:
-            per_dim[dim["id"]].append((case["expected"][dim["id"]], predicted[dim["id"]]))
+            expected, got = case["expected"][dim["id"]], predicted[dim["id"]]
+            per_dim[dim["id"]].append((expected, got))
+            if show_misses and expected != got:
+                # The report holds totals only; on request, this says which case to read.
+                miss = f"miss: {case['case_id']} {dim['id']} expected={expected} got={got}"
+                # Gold ids can come from outside this repository: same redaction as judge input.
+                print(sanitize_input(miss), file=sys.stderr)
     dimensions = {
         dim["id"]: _dimension_report(dim, per_dim[dim["id"]]) for dim in rubric["dimensions"]
     }
@@ -438,7 +447,7 @@ def render_gold_review_markdown(
             "",
             "1. Confirm each expected label above (`PASS` = clean example, `FAIL` = known defect).",
             "2. Run a calibrated predictor via the pluggable DecisionPort "
-            "(e.g. `gemini-decisions`, `jev`, `local-engine`, or `command`):",
+            "(e.g. `gemini-decisions`, `jev`, `local-engine`, `command`, or `codex`):",
             "   ```bash",
             "   tempo-judge-eval --rubric evals/saci/rubric.json \\",
             "     --gold evals/saci/gold.jsonl \\",
@@ -447,6 +456,8 @@ def render_gold_review_markdown(
             "   ```",
             "3. `judge.py` and `judge_cascade.py` stay strictly **advisory** until "
             "`judge_under_classification == 0` AND `human_signed_off == true`.",
+            "4. A calibration holds only for the provider and model that judged the cases "
+            "(`predictor` in the report).",
             "",
         ]
     )
@@ -459,6 +470,7 @@ def run_eval(
     *,
     predictor_cmd: str | None = None,
     predictor_fn: Callable[[dict[str, Any]], dict[str, str]] | None = None,
+    show_misses: bool = False,
 ) -> dict[str, Any]:
     """Load inputs, evaluate, and return the validated report."""
     rubric = load_rubric(rubric_path)
@@ -472,7 +484,7 @@ def run_eval(
         raise EvalError(
             f"dimensions {model_dims} are kind=model; pass --provider or --predictor-cmd"
         )
-    report = evaluate(rubric, gold, predictor)
+    report = evaluate(rubric, gold, predictor, show_misses=show_misses)
     report["rubric_sha"] = rubric_sha(rubric_path)
     validate_report(report)
     return report
@@ -495,6 +507,11 @@ def main(argv: list[str] | None = None) -> int:
         help="mark calibration report as human-reviewed (required for gating_eligible)",
     )
     parser.add_argument("--reviewer", default=None, help="optional reviewer identifier")
+    parser.add_argument(
+        "--show-misses",
+        action="store_true",
+        help="print each case and dimension the judge got wrong to stderr",
+    )
     parser.add_argument("--predictor-cmd", default=None, help="external predictor for model dims")
     parser.add_argument(
         "--render-review",
@@ -504,7 +521,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--provider",
-        choices=("gemini-decisions", "jev", "local-engine", "command", "agy"),
+        choices=("gemini-decisions", "jev", "local-engine", "command", "agy", "codex"),
         default=None,
         help="pluggable saci DecisionPort provider for model dims",
     )
@@ -554,6 +571,7 @@ def main(argv: list[str] | None = None) -> int:
             args.gold,
             predictor_cmd=args.predictor_cmd,
             predictor_fn=predictor_fn,
+            show_misses=args.show_misses,
         )
         calibration = build_calibration_report(
             report,

@@ -15,7 +15,7 @@ in_scope:
   - Sanitized 26-case starter gold set evals/saci/gold.jsonl
   - Fail-closed dimension of the rubric, with a fail-open merge guard among the gold cases
   - Single-page human-readable evals/saci/GOLD_REVIEW.md review sheet (--render-review)
-  - Vertical slice src/tempo_data/saci/ with pure Hexagonal DecisionPort and pluggable adapters (gemini-decisions, jev, local-engine, command)
+  - Vertical slice src/tempo_data/saci/ with pure Hexagonal DecisionPort and pluggable adapters (gemini-decisions, jev, local-engine, command, codex)
   - judge_calibration/1 emission and fail-closed exit code in judge_eval.py
   - Fail-closed advisory gating guard in judge.py and judge_cascade.py
 out_of_scope:
@@ -62,8 +62,8 @@ acs:
     threshold: "100% pass"
   - id: AC-3
     layer: contract
-    statement: Pluggable DecisionPort adapters (gemini-decisions, jev, local-engine, command) redact input centrally, fail closed on missing keys or dimensions, swap cleanly via --provider, and GOLD_REVIEW.md matches committed single-page sheet
-    oracle: offline and local mock HTTP contract tests pass for all 4 adapters
+    statement: Pluggable DecisionPort adapters (gemini-decisions, jev, local-engine, command, codex) redact input centrally, fail closed on missing keys or dimensions, swap cleanly via --provider, and GOLD_REVIEW.md matches committed single-page sheet
+    oracle: offline and local mock HTTP contract tests pass for all 5 adapters
     recipe: uv run pytest -q tests/test_saci_decision_port.py
     threshold: "100% pass"
 tasks:
