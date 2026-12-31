@@ -160,3 +160,17 @@ def test_oversized_or_empty_input_is_not_reviewed(tmp_path, monkeypatch) -> None
     assert _run(tmp_path, monkeypatch, _answer(), [huge])[0] == review.EXIT_ERROR
     with pytest.raises(DecisionAdapterError):
         review.build_prompt("policy", "t", "b", "")
+
+
+def test_graph_json_is_left_unread_only_in_the_graph_pull_request() -> None:
+    files = [
+        _file("docs/graph/generated/platform.json", None, additions=9000),
+        _file("docs/graph/generated/platform.md"),
+    ]
+    graph = review.collect(files, review.GRAPH_PR)
+    assert graph.omitted == ["docs/graph/generated/platform.json"]
+    assert not graph.unseen
+    for opened in (None, ("someone", "graph/platform"), ("boiuna-author[bot]", "claude/x")):
+        assert review.collect(files, opened).unseen == ["docs/graph/generated/platform.json"]
+    mixed = review.collect([*files, _file("REVIEW.md")], review.GRAPH_PR)
+    assert mixed.unseen == ["docs/graph/generated/platform.json"]
