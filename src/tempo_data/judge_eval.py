@@ -438,7 +438,7 @@ def render_gold_review_markdown(
             "",
             "1. Confirm each expected label above (`PASS` = clean example, `FAIL` = known defect).",
             "2. Run a calibrated predictor via the pluggable DecisionPort "
-            "(e.g. `gemini-decisions`, `jev`, `local-engine`, or `command`):",
+            "(e.g. `gemini-decisions`, `jev`, `local-engine`, `command`, or `codex`):",
             "   ```bash",
             "   tempo-judge-eval --rubric evals/saci/rubric.json \\",
             "     --gold evals/saci/gold.jsonl \\",
@@ -447,6 +447,8 @@ def render_gold_review_markdown(
             "   ```",
             "3. `judge.py` and `judge_cascade.py` stay strictly **advisory** until "
             "`judge_under_classification == 0` AND `human_signed_off == true`.",
+            "4. A calibration holds only for the provider and model that judged the cases "
+            "(`predictor` in the report).",
             "",
         ]
     )
@@ -504,7 +506,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--provider",
-        choices=("gemini-decisions", "jev", "local-engine", "command", "agy"),
+        choices=("gemini-decisions", "jev", "local-engine", "command", "agy", "codex"),
         default=None,
         help="pluggable saci DecisionPort provider for model dims",
     )

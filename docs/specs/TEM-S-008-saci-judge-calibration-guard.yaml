@@ -62,7 +62,7 @@ acs:
     threshold: "100% pass"
   - id: AC-3
     layer: contract
-    statement: Pluggable DecisionPort adapters (gemini-decisions, jev, local-engine, command) redact input centrally, fail closed on missing keys or dimensions, swap cleanly via --provider, and GOLD_REVIEW.md matches committed single-page sheet
+    statement: Pluggable DecisionPort adapters (gemini-decisions, jev, local-engine, command, codex) redact input centrally, fail closed on missing keys or dimensions, swap cleanly via --provider, and GOLD_REVIEW.md matches committed single-page sheet
     oracle: offline and local mock HTTP contract tests pass for all 4 adapters
     recipe: uv run pytest -q tests/test_saci_decision_port.py
     threshold: "100% pass"
