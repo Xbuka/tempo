@@ -12,7 +12,12 @@ import pytest
 from tempo_data.judge_eval import load_rubric
 from tempo_data.saci import proposal, review
 from tempo_data.saci.adapters.agy_review import AgyReviewAdapter
-from tempo_data.saci.adapters.codex_review import FEATURES_OFF, CodexReviewAdapter, _refuse_tool_use
+from tempo_data.saci.adapters.codex_review import (
+    _EXPECTED_WARNING,
+    FEATURES_OFF,
+    CodexReviewAdapter,
+    _refuse_tool_use,
+)
 from tempo_data.saci.port import DecisionAdapterError
 
 RUBRIC = Path(__file__).resolve().parents[1] / "evals" / "saci" / "rubric.json"
@@ -374,3 +379,22 @@ def test_the_refusal_names_only_a_plain_item_type(item: object, shown: str) -> N
     with pytest.raises(DecisionAdapterError) as refused:
         _refuse_tool_use(event, finished=True)
     assert str(refused.value) == f"codex tried to use a tool (item type: {shown})"
+
+
+def test_only_the_expected_warning_is_let_through() -> None:
+    def item(kind: str, **fields: str) -> str:
+        return json.dumps({"type": "item.completed", "item": {"type": kind, **fields}})
+
+    warning = item("error", message=_EXPECTED_WARNING)
+    answer = item("agent_message", text="ok")
+    _refuse_tool_use(f"{warning}\n{answer}", finished=True)
+    with pytest.raises(DecisionAdapterError, match="no answer"):
+        _refuse_tool_use(warning, finished=True)
+    for other in (
+        item("error", message="Ignored unknown config key default_permissions"),
+        item("error", message=_EXPECTED_WARNING + " more"),
+        item("error"),
+        item("command_execution", message=_EXPECTED_WARNING),
+    ):
+        with pytest.raises(DecisionAdapterError, match="tried to use a tool"):
+            _refuse_tool_use(f"{other}\n{answer}", finished=True)
