@@ -72,6 +72,17 @@ def test_false_pass_fails_the_verdict(tmp_path: Path, capsys: pytest.CaptureFixt
     assert captured.err == "miss: c1 has_marker expected=fail got=pass\n"
 
 
+def test_shown_misses_are_redacted(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _write_case(tmp_path, "MARKER here\n")
+    rubric_path = _write_rubric(tmp_path, "MARKER")
+    gold = tmp_path / "gold.jsonl"
+    case = {"case_id": "someone@example.com", "root": "case", "expected": {"has_marker": "fail"}}
+    gold.write_text(json.dumps(case) + "\n", encoding="utf-8")
+    judge_eval.main(["--rubric", str(rubric_path), "--gold", str(gold), "--show-misses"])
+    err = capsys.readouterr().err
+    assert "miss:" in err and "someone@example.com" not in err
+
+
 def test_zero_cases_fails_closed(tmp_path: Path) -> None:
     _write_case(tmp_path, "x\n")
     rubric_path = _write_rubric(tmp_path, "MARKER")

@@ -22,6 +22,7 @@ from typing import Any
 
 import jsonschema
 
+from tempo_data.saci.port import sanitize_input
 from tempo_data.verify_common import load_schema
 
 RUBRIC_SCHEMA = "judge_rubric.schema.json"
@@ -278,7 +279,8 @@ def evaluate(
             if show_misses and expected != got:
                 # The report holds totals only; on request, this says which case to read.
                 miss = f"miss: {case['case_id']} {dim['id']} expected={expected} got={got}"
-                print(miss, file=sys.stderr)
+                # Gold ids can come from outside this repository: same redaction as judge input.
+                print(sanitize_input(miss), file=sys.stderr)
     dimensions = {
         dim["id"]: _dimension_report(dim, per_dim[dim["id"]]) for dim in rubric["dimensions"]
     }
