@@ -12,7 +12,7 @@ import pytest
 from tempo_data.judge_eval import load_rubric
 from tempo_data.saci import proposal, review
 from tempo_data.saci.adapters.agy_review import AgyReviewAdapter
-from tempo_data.saci.adapters.codex_review import FEATURES_OFF, CodexReviewAdapter
+from tempo_data.saci.adapters.codex_review import FEATURES_OFF, CodexReviewAdapter, _refuse_tool_use
 from tempo_data.saci.port import DecisionAdapterError
 
 RUBRIC = Path(__file__).resolve().parents[1] / "evals" / "saci" / "rubric.json"
@@ -363,3 +363,14 @@ def test_an_answer_that_only_started_is_no_answer(tmp_path) -> None:
 
     with pytest.raises(DecisionAdapterError, match="no answer"):
         CodexReviewAdapter(home=tmp_path, run=run).ask("prompt", review._SCHEMA)
+
+
+@pytest.mark.parametrize(
+    ("item", "shown"),
+    [("command_execution", "command_execution"), ("/Users/x secret", "unnamed"), (7, "unnamed")],
+)
+def test_the_refusal_names_only_a_plain_item_type(item: object, shown: str) -> None:
+    event = json.dumps({"type": "item.completed", "item": {"type": item, "text": "private"}})
+    with pytest.raises(DecisionAdapterError) as refused:
+        _refuse_tool_use(event, finished=True)
+    assert str(refused.value) == f"codex tried to use a tool (item type: {shown})"
