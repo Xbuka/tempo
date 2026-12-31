@@ -48,6 +48,13 @@ FEATURES_OFF = (
     "workspace_dependencies",
 )
 _TEXT_ITEMS = ("agent_message", "reasoning")
+# Codex reports its own warnings as ``error`` items. This one follows from ``code_mode_host``
+# being switched off above, and only the exact text is let through: any other warning may
+# say that a setting of the lock was ignored.
+_EXPECTED_WARNING = (
+    "Code Mode is unavailable because code-mode host is disabled. Code mode will fail closed; "
+    "enable `features.code_mode_host` and install `codex-code-mode-host`."
+)
 # The refusal is published, so only a plain type name is quoted from the run, never its content.
 _ITEM_NAME = re.compile(r"[a-z_]{1,40}")
 
@@ -83,11 +90,12 @@ def _refuse_tool_use(events: str, *, finished: bool) -> None:
             event = json.loads(line)
             is_item = event["type"].startswith("item.")
             item = event["item"]["type"] if is_item else None
+            expected = item == "error" and event["item"].get("message") == _EXPECTED_WARNING
         except (ValueError, KeyError, TypeError, AttributeError) as exc:
             if finished:
                 raise DecisionAdapterError("codex returned an unexpected event") from exc
             continue
-        if is_item and item not in _TEXT_ITEMS:
+        if is_item and item not in _TEXT_ITEMS and not expected:
             named = isinstance(item, str) and _ITEM_NAME.fullmatch(item)
             raise DecisionAdapterError(
                 f"codex tried to use a tool (item type: {item if named else 'unnamed'})"
