@@ -271,7 +271,12 @@ def evaluate(
     for case in gold:
         predicted = predict_case(case, rubric, command_predictor)
         for dim in rubric["dimensions"]:
-            per_dim[dim["id"]].append((case["expected"][dim["id"]], predicted[dim["id"]]))
+            expected, got = case["expected"][dim["id"]], predicted[dim["id"]]
+            per_dim[dim["id"]].append((expected, got))
+            if expected != got:
+                # The report holds totals only; this says which case to read.
+                miss = f"miss: {case['case_id']} {dim['id']} expected={expected} got={got}"
+                print(miss, file=sys.stderr)
     dimensions = {
         dim["id"]: _dimension_report(dim, per_dim[dim["id"]]) for dim in rubric["dimensions"]
     }

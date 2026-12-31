@@ -64,10 +64,12 @@ def test_false_pass_fails_the_verdict(tmp_path: Path, capsys: pytest.CaptureFixt
         encoding="utf-8",
     )
     code = judge_eval.main(["--rubric", str(rubric_path), "--gold", str(gold)])
-    report = json.loads(capsys.readouterr().out)
+    captured = capsys.readouterr()
+    report = json.loads(captured.out)
     assert code == judge_eval.EXIT_FAIL
     assert report["verdict"] == "FAIL"
     assert report["dimensions"]["has_marker"]["false_pass"] == 1
+    assert captured.err == "miss: c1 has_marker expected=fail got=pass\n"
 
 
 def test_zero_cases_fails_closed(tmp_path: Path) -> None:
