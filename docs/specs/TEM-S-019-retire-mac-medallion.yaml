@@ -5,7 +5,7 @@ app: mefisto
 milestone: TEM-M-V1.0
 title: Retire the Mac Medallion workflow
 why: Phase 5 of LAG-ADR-011. The hosted run over the backup reports the same run record count as the Mac, 74 each on 2026-12-30.
-delivery: implemented-unverified
+delivery: verified
 risk_class: low
 owner_only: false
 depends_on:
@@ -30,4 +30,4 @@ acs:
     threshold: "100% pass"
 tasks:
   - TEM-T-019-01
-updated: "2026-12-30"
+updated: "2026-12-31"
