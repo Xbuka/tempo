@@ -28,6 +28,7 @@ def _load_run_records_stats(parquet_path: Path) -> dict[str, Any]:
             "verified_changes": 0,
             "failed_records": 0,
             "total_usd": 0.0,
+            "usd_measured_records": 0,
             "verified_changes_per_usd": None,
             "defect_recurrence_rate": None,
         }
@@ -36,7 +37,9 @@ def _load_run_records_stats(parquet_path: Path) -> dict[str, Any]:
             "SELECT COUNT(*), "
             "SUM(CASE WHEN verdict = 'pass' THEN 1 ELSE 0 END), "
             "SUM(CASE WHEN verdict != 'pass' THEN 1 ELSE 0 END), "
-            "COALESCE(SUM(usd), 0.0) "
+            "SUM(usd), "
+            "COUNT(usd), "
+            "SUM(CASE WHEN verdict = 'pass' AND usd IS NOT NULL THEN 1 ELSE 0 END) "
             "FROM read_parquet(?)",
             [str(parquet_path)],
         ).fetchone()
@@ -51,15 +54,19 @@ def _load_run_records_stats(parquet_path: Path) -> dict[str, Any]:
     total = int(row[0] or 0)
     passed = int(row[1] or 0)
     failed = int(row[2] or 0)
-    total_usd = round(float(row[3] or 0.0), 6)
+    measured = int(row[4] or 0)
+    # An unmeasured cost is never zero: with no measured record there is no total.
+    total_usd = None if total > 0 and measured == 0 else round(float(row[3] or 0.0), 6)
+    measured_passed = int(row[5] or 0)
     recurring = int(dup_row[0] or 0)
-    vc_per_usd = round(passed / total_usd, 4) if total_usd > 0.0 else None
+    vc_per_usd = round(measured_passed / total_usd, 4) if total_usd else None
     recurrence = round(recurring / failed, 4) if failed > 0 else (0.0 if total > 0 else None)
     return {
         "total_records": total,
         "verified_changes": passed,
         "failed_records": failed,
         "total_usd": total_usd,
+        "usd_measured_records": measured,
         "verified_changes_per_usd": vc_per_usd,
         "defect_recurrence_rate": recurrence,
     }
@@ -150,7 +157,8 @@ def render_baselines_markdown(report: dict[str, Any]) -> str:
         f"- **Generated:** `{report['generated_at']}`",
         f"- **Total `run_record/1`:** `{ns['total_records']}` "
         f"(pass=`{ns['verified_changes']}`, fail=`{ns['failed_records']}`)",
-        f"- **Total USD:** `{ns['total_usd']}`",
+        f"- **Total USD:** `{'missing' if ns['total_usd'] is None else ns['total_usd']}` "
+        f"({ns['usd_measured_records']}/{ns['total_records']} records)",
         f"- **`verified_changes / USD`:** `{ns['verified_changes_per_usd']}`",
         f"- **`defect_recurrence_rate`:** `{ns['defect_recurrence_rate']}`",
         f"- **`incident_to_eval_required`:** `{cb['incident_to_eval_required']}`",

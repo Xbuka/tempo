@@ -41,7 +41,7 @@ class RunRecordGoldRow(BaseModel):
     tokens_out: int = Field(ge=0)
     cached_tokens: int = Field(ge=0)
     reasoning_tokens: int = Field(ge=0)
-    usd: float = Field(ge=0.0)
+    usd: float | None = Field(default=None, ge=0.0)
     latency_s: float = Field(ge=0.0)
     acceptance_command: str
     acceptance_exit_code: int
@@ -120,7 +120,7 @@ def ingest_run_records(
                     tokens_out=int(cost["tokens_out"]),
                     cached_tokens=int(cost.get("cached_tokens") or 0),
                     reasoning_tokens=int(cost.get("reasoning_tokens") or 0),
-                    usd=float(cost["usd"]),
+                    usd=None if cost["usd"] is None else float(cost["usd"]),
                     latency_s=float(cost.get("latency_s") or 0.0),
                     acceptance_command=redacted_cmd,
                     acceptance_exit_code=int(acc["exit_code"]),
