@@ -33,7 +33,7 @@ acs:
   - id: AC-1
     layer: security
     statement: The workflow has no pull_request or push trigger, is gated to main and publishes only aggregate counts
-    oracle: quilombo test reads the workflow file and asserts its triggers, its main gate and that no step uploads a file
+    oracle: quilombo test asserts the triggers, the main gate, no uploaded file, the exact summary count keys and that the Medallion log is never printed
     recipe: cd ../quilombo && bun test scripts/backup_medallion_workflow.test.ts
     threshold: "100% pass"
   - id: AC-2
