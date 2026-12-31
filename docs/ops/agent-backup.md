@@ -94,6 +94,12 @@ records). The Always Free tenancy holds 20 GB in all.
 
 ## Alerts and state
 
+Every run ends with one dated line in `tempo-backup.log` (standard error): the exit code, the
+counts, the kinds of read error and how many `run_records_dirs` are configured. With none, no
+run record is backed up and no alert is raised. `linked_file_not_followed` means a store links
+to files outside itself and its `follow` folders: add the folder to `follow` in `sources`,
+repeating the `/tmp` and `/private/tmp` entries, which a given `follow` replaces.
+
 A macOS notification says when the run could not start or failed, a source could not be read
 or is missing, a daily cap was reached, or no raw upload was confirmed for 3 days. A capped
 or failed class keeps its staged batch in `work_dir/tempo-backup.d` (plaintext, owner-only)
