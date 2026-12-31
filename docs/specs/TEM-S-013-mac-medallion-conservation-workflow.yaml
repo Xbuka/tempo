@@ -5,7 +5,7 @@ app: mefisto
 milestone: TEM-M-V0.4
 title: Run Gold Conservation in CI over the run records
 why: The owner ran tempo-medallion by hand because the run records lived on the Mac, outside git. LAG-ADR-011 moved them to an encrypted backup that a hosted job reads, which replaced the Mac job (TEM-S-019).
-delivery: implemented-unverified
+delivery: verified
 risk_class: high
 owner_only: false
 depends_on:
@@ -46,7 +46,7 @@ acs:
     layer: unit
     statement: The pull-records code of this repository, which the hosted job runs at its pinned tempo revision before the Medallion, reports stale, tampered or missing batches
     oracle: pytest with a fake bucket
-    recipe: uv run pytest -q tests/test_backup_pull.py, in tempo at the revision backup-medallion.yml pins
+    recipe: git checkout f86878f01b882505cfe91bacde654e37978eb9b2 && uv run pytest -q tests/test_backup_pull.py
     threshold: "100% pass"
 tasks:
   - TEM-T-013-01
