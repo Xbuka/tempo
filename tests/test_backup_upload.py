@@ -327,3 +327,15 @@ def test_a_failing_split_does_not_hold_a_waiting_batch(
     assert lab.run() == 2
     assert load_state(lab.tmp / "work" / "state.json")["files"]
     assert "backup failed: OSError" in lab.alerts
+
+
+def test_every_run_leaves_a_dated_record_in_the_log(
+    lab: Lab, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (lab.logs / "a.jsonl").write_text("{}\n")
+    assert lab.run() == 0
+    [line] = capsys.readouterr().err.splitlines()
+    stamp, record = line.split(" tempo-backup: run finished: exit=0 ")
+    assert datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    assert json.loads(record)["uploaded"]["raw"] == 1
+    assert json.loads(record)["run_records_dirs"] == 0

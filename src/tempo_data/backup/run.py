@@ -82,9 +82,14 @@ def keychain_secret(service: str) -> bytes:
     return base64.b64decode(out.strip())
 
 
+def log(message: str) -> None:
+    """One dated line on stderr, which is the file the schedule keeps."""
+    print(f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ} tempo-backup: {message}", file=sys.stderr)
+
+
 def notify(message: str) -> None:
     """Local alert. `message` must be a fixed text."""
-    print(f"tempo-backup: {message}", file=sys.stderr)
+    log(message)
     if sys.platform == "darwin":
         script = f'display notification "{message}" with title "tempo-backup"'
         subprocess.run(["osascript", "-e", script], check=False, capture_output=True)
@@ -308,13 +313,14 @@ def run(job: Job) -> int:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            print("tempo-backup: another run is active", file=sys.stderr)
+            log("another run is active")
             return 1
         try:
             summary = job.run()
         except Exception as exc:  # the class only: a message can hold a path or identifier
             job.alert(f"backup failed: {describe(exc)}")
             job.check_stale()
+            log("run finished: exit=2")
             return 2
         for failure in summary["failed"]:
             job.alert(f"backup failed: {failure}")
@@ -326,9 +332,12 @@ def run(job: Job) -> int:
     if summary["missing"]:
         job.alert("a source that should be there is missing")
     print(json.dumps(summary, sort_keys=True))
-    if summary["failed"]:
-        return 2
-    return 1 if summary["capped"] or summary["errors"] or summary["missing"] else 0
+    partial = summary["capped"] or summary["errors"] or summary["missing"]
+    code = 2 if summary["failed"] else 1 if partial else 0
+    # The record of the run. Zero record folders means no run record is backed up at all.
+    record = summary | {"run_records_dirs": len(job.config.run_records_dirs)}
+    log(f"run finished: exit={code} {json.dumps(record, sort_keys=True)}")
+    return code
 
 
 def job_from_config(path: Path) -> Job:
