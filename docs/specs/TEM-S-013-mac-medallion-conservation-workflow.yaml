@@ -34,7 +34,7 @@ acs:
     layer: security
     statement: The workflow has no pull_request or push trigger, is gated to main and publishes only aggregate counts
     oracle: quilombo test reads the workflow file
-    recipe: bun test scripts/backup_medallion_workflow.test.ts
+    recipe: cd ../quilombo && bun test scripts/backup_medallion_workflow.test.ts
     threshold: "100% pass"
   - id: AC-2
     layer: ci

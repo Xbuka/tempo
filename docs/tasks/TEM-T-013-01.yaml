@@ -19,7 +19,7 @@ touch:
   - quilombo/scripts/backup_medallion_workflow.test.ts
 tests_frozen: []
 verify_commands:
-  - bun test scripts/backup_medallion_workflow.test.ts
+  - cd ../quilombo && bun test scripts/backup_medallion_workflow.test.ts
   - uv run pytest -q tests/test_backup_pull.py
 done_when: Both tests pass and a manual run of backup-medallion.yml from main shows the conservation counts.
 max_diff_lines: 260
