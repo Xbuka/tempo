@@ -265,6 +265,8 @@ def evaluate(
     rubric: dict[str, Any],
     gold: list[dict[str, Any]],
     command_predictor: Callable[[dict[str, Any]], dict[str, str]] | None = None,
+    *,
+    show_misses: bool = False,
 ) -> dict[str, Any]:
     """Return a validated-shaped eval report; FAIL when any dimension misses its threshold."""
     per_dim: dict[str, list[tuple[str, str]]] = {dim["id"]: [] for dim in rubric["dimensions"]}
@@ -273,8 +275,8 @@ def evaluate(
         for dim in rubric["dimensions"]:
             expected, got = case["expected"][dim["id"]], predicted[dim["id"]]
             per_dim[dim["id"]].append((expected, got))
-            if expected != got:
-                # The report holds totals only; this says which case to read.
+            if show_misses and expected != got:
+                # The report holds totals only; on request, this says which case to read.
                 miss = f"miss: {case['case_id']} {dim['id']} expected={expected} got={got}"
                 print(miss, file=sys.stderr)
     dimensions = {
@@ -466,6 +468,7 @@ def run_eval(
     *,
     predictor_cmd: str | None = None,
     predictor_fn: Callable[[dict[str, Any]], dict[str, str]] | None = None,
+    show_misses: bool = False,
 ) -> dict[str, Any]:
     """Load inputs, evaluate, and return the validated report."""
     rubric = load_rubric(rubric_path)
@@ -479,7 +482,7 @@ def run_eval(
         raise EvalError(
             f"dimensions {model_dims} are kind=model; pass --provider or --predictor-cmd"
         )
-    report = evaluate(rubric, gold, predictor)
+    report = evaluate(rubric, gold, predictor, show_misses=show_misses)
     report["rubric_sha"] = rubric_sha(rubric_path)
     validate_report(report)
     return report
@@ -502,6 +505,11 @@ def main(argv: list[str] | None = None) -> int:
         help="mark calibration report as human-reviewed (required for gating_eligible)",
     )
     parser.add_argument("--reviewer", default=None, help="optional reviewer identifier")
+    parser.add_argument(
+        "--show-misses",
+        action="store_true",
+        help="print each case and dimension the judge got wrong to stderr",
+    )
     parser.add_argument("--predictor-cmd", default=None, help="external predictor for model dims")
     parser.add_argument(
         "--render-review",
@@ -561,6 +569,7 @@ def main(argv: list[str] | None = None) -> int:
             args.gold,
             predictor_cmd=args.predictor_cmd,
             predictor_fn=predictor_fn,
+            show_misses=args.show_misses,
         )
         calibration = build_calibration_report(
             report,

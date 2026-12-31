@@ -63,7 +63,7 @@ def test_false_pass_fails_the_verdict(tmp_path: Path, capsys: pytest.CaptureFixt
         json.dumps({"case_id": "c1", "root": "case", "expected": {"has_marker": "fail"}}) + "\n",
         encoding="utf-8",
     )
-    code = judge_eval.main(["--rubric", str(rubric_path), "--gold", str(gold)])
+    code = judge_eval.main(["--rubric", str(rubric_path), "--gold", str(gold), "--show-misses"])
     captured = capsys.readouterr()
     report = json.loads(captured.out)
     assert code == judge_eval.EXIT_FAIL
