@@ -3,24 +3,25 @@ id: TEM-S-013
 repo: tempo
 app: mefisto
 milestone: TEM-M-V0.4
-title: Run Gold Conservation from CI on the Mac Runner
-why: The owner runs tempo-medallion by hand because the run records live on the Mac, outside git, where hosted runners cannot read them.
+title: Run Gold Conservation in CI over the run records
+why: The owner ran tempo-medallion by hand because the run records lived on the Mac, outside git. LAG-ADR-011 moved them to an encrypted backup that a hosted job reads, which replaced the Mac job (TEM-S-019).
 delivery: implemented-unverified
 risk_class: high
 owner_only: false
 depends_on:
   - TEM-S-004
+  - TEM-S-018
 in_scope:
-  - Scheduled and manual workflow on the self-hosted mac-light runner, from main only, off until a repository variable enables it
-  - Run record and output directories read from the runner environment
+  - Scheduled and manual hosted workflow over the backup's run records, from main only, off until a repository variable enables it
   - Publish aggregate conservation counts only
 out_of_scope:
-  - Registering the runner or changing repository settings
+  - Changing repository settings
   - Publishing Bronze, Silver, Gold or logs
 anchors:
-  - path: .github/workflows/mac-medallion.yml
+  - repo: quilombo
+    path: .github/workflows/backup-medallion.yml
     symbol: medallion
-    kind: file_new
+    kind: config_key
 verify_layers:
   - unit
   - security
@@ -28,15 +29,15 @@ verify_layers:
 acs:
   - id: AC-1
     layer: security
-    statement: The delivered workflow, at f4303ea before TEM-S-019 removed it, has no pull_request or push trigger, is gated to main and uploads only the aggregate summary
-    oracle: pytest reads the workflow file
-    recipe: git checkout f4303ea && uv run pytest -q tests/test_mac_medallion_workflow.py
+    statement: The workflow has no pull_request or push trigger, is gated to main and publishes only aggregate counts
+    oracle: quilombo test reads the workflow file
+    recipe: bun test scripts/backup_medallion_workflow.test.ts
     threshold: "100% pass"
   - id: AC-2
     layer: ci
-    statement: A manual run from main on the Mac runner passed before the workflow was retired, with conservation counts
-    oracle: conclusion of workflow run 52643763326, whose job fails on broken conservation or no valid record
-    recipe: gh run view 52643763326
+    statement: A manual run from main, made after these criteria are accepted, passes and shows the conservation counts
+    oracle: workflow run summary
+    recipe: gh workflow run backup-medallion.yml --repo Xbuka/quilombo --ref main
     threshold: conservation_ok true and at least one valid run record
 tasks:
   - TEM-T-013-01
