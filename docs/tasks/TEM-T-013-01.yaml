@@ -3,25 +3,24 @@ id: TEM-T-013-01
 spec: TEM-S-013
 milestone: TEM-M-V0.4
 repo: tempo
-title: Add the Mac Medallion conservation workflow and its guard test
-objective: Run tempo-medallion on the self-hosted Mac runner on a schedule or on demand and publish aggregate counts only.
+title: Prove Gold conservation on the hosted Medallion job
+objective: Guard backup-medallion.yml in quilombo with a test and record a manual run from main with the conservation counts.
 executor_hint: claude
 acs:
   - AC-1
   - AC-2
   - AC-3
 anchors:
-  - path: .github/workflows/mac-medallion.yml
+  - repo: quilombo
+    path: .github/workflows/backup-medallion.yml
     symbol: medallion
-    kind: file_new
+    kind: config_key
 touch:
-  - .github/workflows/mac-medallion.yml
-  - tests/test_mac_medallion_workflow.py
+  - quilombo/scripts/backup_medallion_workflow.test.ts
 tests_frozen: []
 verify_commands:
-  - uv run ruff format --check .
-  - uv run ruff check .
-  - uv run pytest -q tests/test_mac_medallion_workflow.py
-done_when: The guard test passes and a manual run from main publishes the conservation counts.
+  - bun test scripts/backup_medallion_workflow.test.ts
+  - uv run pytest -q tests/test_backup_pull.py
+done_when: Both tests pass and a manual run of backup-medallion.yml from main shows the conservation counts.
 max_diff_lines: 260
-updated: "2026-12-29"
+updated: "2026-12-31"

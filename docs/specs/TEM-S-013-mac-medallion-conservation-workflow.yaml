@@ -22,6 +22,9 @@ anchors:
     path: .github/workflows/backup-medallion.yml
     symbol: medallion
     kind: config_key
+  - path: src/tempo_data/backup/pull.py
+    symbol: pull
+    kind: function
 verify_layers:
   - unit
   - security
@@ -41,9 +44,9 @@ acs:
     threshold: conservation_ok true and at least one valid run record
   - id: AC-3
     layer: unit
-    statement: The records the hosted job reads are verified first, and stale, tampered or missing batches are reported
+    statement: The pull-records code of this repository, which the hosted job runs at its pinned tempo revision before the Medallion, reports stale, tampered or missing batches
     oracle: pytest with a fake bucket
-    recipe: uv run pytest -q tests/test_backup_pull.py
+    recipe: uv run pytest -q tests/test_backup_pull.py, in tempo at the revision backup-medallion.yml pins
     threshold: "100% pass"
 tasks:
   - TEM-T-013-01
