@@ -5,7 +5,7 @@ app: mefisto
 milestone: TEM-M-V1.0
 title: Sign, encrypt and upload the backup sets, with a restore drill
 why: The split stages data that still lives only on the Mac.
-delivery: implemented-unverified
+delivery: verified
 risk_class: high
 owner_only: false
 depends_on:
@@ -41,4 +41,4 @@ acs:
     threshold: "100% pass"
 tasks:
   - TEM-T-016-01
-updated: "2026-12-30"
+updated: "2026-12-31"

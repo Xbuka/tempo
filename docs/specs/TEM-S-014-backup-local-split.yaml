@@ -5,7 +5,7 @@ app: mefisto
 milestone: TEM-M-V1.0
 title: Split agent data into raw and run_record upload sets
 why: Agent data lives only on the Mac, and the upload job needs to know what is new and which records CI may read.
-delivery: implemented-unverified
+delivery: verified
 risk_class: high
 owner_only: false
 depends_on:
@@ -42,4 +42,4 @@ acs:
     threshold: "100% pass"
 tasks:
   - TEM-T-014-01
-updated: "2026-12-30"
+updated: "2026-12-31"
