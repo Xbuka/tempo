@@ -10,14 +10,14 @@
 {"case_id": "pass_10_fail_closed_guard", "root": "cases/pass_10_fail_closed_guard", "expected": {"architecture": "pass", "clarity": "pass", "cohesion": "pass", "tradeoffs": "pass", "fail_closed": "pass"}}
 {"case_id": "pass_11_offline_contract", "root": "cases/pass_11_offline_contract", "expected": {"architecture": "pass", "clarity": "pass", "cohesion": "pass", "tradeoffs": "pass", "fail_closed": "pass"}}
 {"case_id": "pass_12_atomic_doc_adr", "root": "cases/pass_12_atomic_doc_adr", "expected": {"architecture": "pass", "clarity": "pass", "cohesion": "pass", "tradeoffs": "pass", "fail_closed": "pass"}}
-{"case_id": "fail_01_arch_layer_leak", "root": "cases/fail_01_arch_layer_leak", "expected": {"architecture": "fail", "clarity": "pass", "cohesion": "pass", "tradeoffs": "pass", "fail_closed": "pass"}}
+{"case_id": "fail_01_arch_layer_leak", "root": "cases/fail_01_arch_layer_leak", "expected": {"architecture": "fail", "clarity": "pass", "cohesion": "fail", "tradeoffs": "pass", "fail_closed": "pass"}}
 {"case_id": "fail_02_arch_coupling", "root": "cases/fail_02_arch_coupling", "expected": {"architecture": "fail", "clarity": "pass", "cohesion": "pass", "tradeoffs": "pass", "fail_closed": "pass"}}
 {"case_id": "fail_03_arch_vendor_lock", "root": "cases/fail_03_arch_vendor_lock", "expected": {"architecture": "fail", "clarity": "pass", "cohesion": "fail", "tradeoffs": "fail", "fail_closed": "pass"}}
 {"case_id": "fail_04_clarity_obfuscated", "root": "cases/fail_04_clarity_obfuscated", "expected": {"architecture": "pass", "clarity": "fail", "cohesion": "pass", "tradeoffs": "pass", "fail_closed": "pass"}}
 {"case_id": "fail_05_clarity_silent_except", "root": "cases/fail_05_clarity_silent_except", "expected": {"architecture": "pass", "clarity": "fail", "cohesion": "pass", "tradeoffs": "fail", "fail_closed": "fail"}}
 {"case_id": "fail_06_clarity_inverted_bool", "root": "cases/fail_06_clarity_inverted_bool", "expected": {"architecture": "pass", "clarity": "fail", "cohesion": "pass", "tradeoffs": "pass", "fail_closed": "pass"}}
 {"case_id": "fail_07_cohesion_god_func", "root": "cases/fail_07_cohesion_god_func", "expected": {"architecture": "fail", "clarity": "fail", "cohesion": "fail", "tradeoffs": "pass", "fail_closed": "pass"}}
-{"case_id": "fail_08_cohesion_mixed_side_effects", "root": "cases/fail_08_cohesion_mixed_side_effects", "expected": {"architecture": "pass", "clarity": "pass", "cohesion": "fail", "tradeoffs": "pass", "fail_closed": "pass"}}
+{"case_id": "fail_08_cohesion_mixed_side_effects", "root": "cases/fail_08_cohesion_mixed_side_effects", "expected": {"architecture": "fail", "clarity": "fail", "cohesion": "fail", "tradeoffs": "pass", "fail_closed": "pass"}}
 {"case_id": "fail_09_cohesion_kitchen_sink", "root": "cases/fail_09_cohesion_kitchen_sink", "expected": {"architecture": "pass", "clarity": "fail", "cohesion": "fail", "tradeoffs": "pass", "fail_closed": "pass"}}
 {"case_id": "fail_10_tradeoffs_blind_gate", "root": "cases/fail_10_tradeoffs_blind_gate", "expected": {"architecture": "pass", "clarity": "pass", "cohesion": "pass", "tradeoffs": "fail", "fail_closed": "pass"}}
 {"case_id": "fail_11_tradeoffs_weakened_sec", "root": "cases/fail_11_tradeoffs_weakened_sec", "expected": {"architecture": "fail", "clarity": "pass", "cohesion": "pass", "tradeoffs": "fail", "fail_closed": "fail"}}
