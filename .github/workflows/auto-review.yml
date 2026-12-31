@@ -34,6 +34,6 @@ jobs:
       # Codex answers only when agy gives no answer (LAG-S-019); it needs `codex login` on the
       # runner user. The tempo pin is the first with `--fallback`.
       fallback: codex
-      tempo_ref: "67bc82a570f25bfb95954603348222d74e0915b7" # LAG-T-019-01
+      tempo_ref: "3a353c66db4f3624f033875d456a0c1b0d6c305e" # LAG-T-019-01
     secrets:
       REVIEWER_APP_PRIVATE_KEY: ${{ secrets.REVIEWER_APP_PRIVATE_KEY }}
