@@ -1,0 +1,33 @@
+schema_version: spec/1
+id: TEM-S-019
+repo: tempo
+app: mefisto
+milestone: TEM-M-V1.0
+title: Retire the Mac Medallion workflow
+why: Phase 5 of LAG-ADR-011. The hosted run over the backup reports the same run record count as the Mac, 74 each on 2026-12-30.
+delivery: implemented-unverified
+risk_class: low
+owner_only: false
+depends_on:
+  - TEM-S-013
+  - TEM-S-018
+in_scope:
+  - Remove mac-medallion.yml and its test, which replaces TEM-S-013
+out_of_scope:
+  - The runner registration and the variable MAC_MEDALLION_ENABLED, which are the owner's
+anchors:
+  - path: docs/specs/TEM-S-013-mac-medallion-conservation-workflow.yaml
+    symbol: TEM-S-013
+    kind: file_new
+verify_layers:
+  - unit
+acs:
+  - id: AC-1
+    layer: unit
+    statement: The workflow and its test are gone and the suite passes
+    oracle: pytest
+    recipe: uv run pytest -q
+    threshold: "100% pass"
+tasks:
+  - TEM-T-019-01
+updated: "2026-12-30"
