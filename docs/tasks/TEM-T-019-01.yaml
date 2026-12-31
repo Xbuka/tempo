@@ -1,0 +1,26 @@
+schema_version: task/1
+id: TEM-T-019-01
+spec: TEM-S-019
+milestone: TEM-M-V1.0
+repo: tempo
+title: Remove the Mac Medallion workflow
+objective: The Medallion runs only on the hosted path over the backup.
+executor_hint: claude
+acs:
+  - AC-1
+anchors:
+  - path: docs/specs/TEM-S-019-retire-mac-medallion.yaml
+    symbol: TEM-S-019
+    kind: file_new
+touch:
+  - .github/workflows/mac-medallion.yml
+  - tests/test_mac_medallion_workflow.py
+  - docs/specs/TEM-S-019-retire-mac-medallion.yaml
+  - docs/tasks/TEM-T-019-01.yaml
+  - docs/milestones/v1.0.yaml
+tests_frozen: []
+verify_commands:
+  - uv run pytest -q
+done_when: The suite and contract validation pass.
+max_diff_lines: 200
+updated: "2026-12-30"
