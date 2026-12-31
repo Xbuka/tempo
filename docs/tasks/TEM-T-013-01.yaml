@@ -9,6 +9,7 @@ executor_hint: claude
 acs:
   - AC-1
   - AC-2
+  - AC-3
 anchors:
   - path: .github/workflows/mac-medallion.yml
     symbol: medallion

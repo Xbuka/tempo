@@ -39,6 +39,12 @@ acs:
     oracle: workflow run summary
     recipe: gh workflow run backup-medallion.yml --repo Xbuka/quilombo --ref main
     threshold: conservation_ok true and at least one valid run record
+  - id: AC-3
+    layer: unit
+    statement: The records the hosted job reads are verified first, and stale, tampered or missing batches are reported
+    oracle: pytest with a fake bucket
+    recipe: uv run pytest -q tests/test_backup_pull.py
+    threshold: "100% pass"
 tasks:
   - TEM-T-013-01
 updated: "2026-12-31"
