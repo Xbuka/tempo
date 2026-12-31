@@ -5,7 +5,7 @@ app: mefisto
 milestone: TEM-M-V0.4
 title: Run Gold Conservation from CI on the Mac Runner
 why: The owner runs tempo-medallion by hand because the run records live on the Mac, outside git, where hosted runners cannot read them.
-delivery: verified
+delivery: implemented-unverified
 risk_class: high
 owner_only: false
 depends_on:
@@ -40,4 +40,4 @@ acs:
     threshold: conservation_ok true and at least one valid run record
 tasks:
   - TEM-T-013-01
-updated: "2026-12-31"
+updated: "2026-12-29"
