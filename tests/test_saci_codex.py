@@ -18,7 +18,11 @@ from tempo_data.saci.adapters.codex_review import (
     CodexReviewAdapter,
     _refuse_tool_use,
 )
-from tempo_data.saci.port import DecisionAdapterError
+from tempo_data.saci.port import (
+    DecisionAdapterError,
+    adapter_to_predictor,
+    build_decision_adapter,
+)
 
 RUBRIC = Path(__file__).resolve().parents[1] / "evals" / "saci" / "rubric.json"
 DIMS = tuple(dim["id"] for dim in load_rubric(RUBRIC)["dimensions"])
@@ -398,3 +402,26 @@ def test_only_the_expected_warning_is_let_through() -> None:
     ):
         with pytest.raises(DecisionAdapterError, match="tried to use a tool"):
             _refuse_tool_use(f"{other}\n{answer}", finished=True)
+
+
+def test_codex_is_a_provider_and_keeps_the_lock_for_calibration(tmp_path) -> None:
+    codex = FakeCodex()
+    adapter = build_decision_adapter("codex")
+    assert isinstance(adapter, CodexReviewAdapter)
+    adapter.home, adapter._run = tmp_path, codex
+    (tmp_path / "artifact.md").write_text("Use a port.", encoding="utf-8")
+    predict = adapter_to_predictor(adapter, load_rubric(RUBRIC))
+    assert predict({"root": str(tmp_path)}) == dict.fromkeys(DIMS, "pass")
+    assert predict.cmd == "codex:codex-default"
+    assert "--model" not in codex.runs[-1] and "shell_tool" in codex.runs[-1]
+    assert build_decision_adapter("codex", model="m-1").model == "m-1"
+
+
+def test_calibration_sends_nothing_when_the_sandbox_leaks(tmp_path) -> None:
+    codex = FakeCodex(leak=True)
+    adapter = build_decision_adapter("codex")
+    adapter.home, adapter._run = tmp_path, codex
+    (tmp_path / "artifact.md").write_text("Use a port.", encoding="utf-8")
+    with pytest.raises(DecisionAdapterError, match="outside its sandbox"):
+        adapter_to_predictor(adapter, load_rubric(RUBRIC))({"root": str(tmp_path)})
+    assert codex.calls and codex.runs == []

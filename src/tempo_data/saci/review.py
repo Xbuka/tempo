@@ -46,6 +46,11 @@ REGISTRIES = (
     "https://pypi.org/",
     "https://files.pythonhosted.org/",
 )
+# The dependency graph JSON (LAG-ADR-020) is too large to read. It is left unread only in the pull
+# request its own workflow opens, whose Mermaid view is still read.
+GRAPH_DIR = "docs/graph/generated/"
+GRAPH_JSON = GRAPH_DIR + "platform.json"
+GRAPH_PR = ("boiuna-author[bot]", "graph/platform")
 # Paths that change how changes are judged or run: the owner looks, whatever the model says.
 OWNER_PATHS = re.compile(r"^(\.github/|renovate(/|\.json$)|REVIEW\.md$|(.*/)?\.gitattributes$)")
 # Anything that names a place to fetch from: a URL of any scheme, or a shorthand.
@@ -132,7 +137,7 @@ def _has_manifest(lock: str, paths: list[str]) -> bool:
     return any(p.startswith(folder) and _name(p) == manifest for p in paths)
 
 
-def collect(files: list[dict[str, Any]]) -> Changes:
+def collect(files: list[dict[str, Any]], opened: tuple[Any, Any] | None = None) -> Changes:
     """Sort the entries of the pull request files API into read, omitted and unseen."""
     shown: list[str] = []
     omitted: list[str] = []
@@ -140,6 +145,9 @@ def collect(files: list[dict[str, Any]]) -> Changes:
     owner: list[str] = []
     hidden = 0
     paths = [str(entry["filename"]) for entry in files]
+    graph_only = opened == GRAPH_PR and all(
+        str(e["filename"]).startswith(GRAPH_DIR) and not e.get("previous_filename") for e in files
+    )
     for entry in files:
         path, status = str(entry["filename"]), str(entry["status"])
         previous = str(entry.get("previous_filename") or "")
@@ -152,7 +160,9 @@ def collect(files: list[dict[str, Any]]) -> Changes:
             and sum(line.startswith("-") for line in lines) == entry.get("deletions")
             and bool(lines)
         )
-        if _name(previous) in LOCKFILES:
+        if graph_only and path == GRAPH_JSON and status in ("added", "modified"):
+            omitted.append(path)
+        elif _name(previous) in LOCKFILES:
             unseen.append(path)  # it was never read, so moving it does not make it read
         elif _name(path) in LOCKFILES:
             # Only a lockfile that follows its manifest is left unread.
@@ -170,7 +180,7 @@ def collect(files: list[dict[str, Any]]) -> Changes:
             origin = f", was {previous}" if previous else ""
             shown.append(f"File {path} ({status}{origin}):\n{patch}\n")
     if shown and omitted:
-        shown.append(f"Lockfiles also changed, not shown: {', '.join(omitted)}\n")
+        shown.append(f"Generated files also changed, not shown: {', '.join(omitted)}\n")
     return Changes("".join(shown), omitted, unseen, owner, hidden)
 
 
@@ -252,7 +262,7 @@ def render(review: PullReview, head: str, model: str, changes: Changes, engine: 
     if changes.unseen:
         lines += ["", f"Not seen in full (not approvable): {_names(changes.unseen)}"]
     if changes.omitted:
-        lines += ["", f"Not read (lockfiles): {_names(changes.omitted)}"]
+        lines += ["", f"Not read (generated): {_names(changes.omitted)}"]
     if changes.owner:
         lines += ["", f"Changes how work is judged or run: {_names(changes.owner)}"]
     return "\n".join(lines) + "\n"
@@ -275,7 +285,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         policy = args.policy.read_text(encoding="utf-8")
         pull = json.loads(args.pull.read_bytes())
-        changes = collect(json.loads(args.files.read_bytes()))
+        opened = (pull.get("author"), pull.get("branch"))
+        changes = collect(json.loads(args.files.read_bytes()), opened)
         if changes.text:
             title, body = str(pull.get("title") or ""), str(pull.get("body") or "")
             adapter = AgyReviewAdapter(model=args.model, binary=args.agy_bin)

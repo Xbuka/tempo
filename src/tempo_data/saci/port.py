@@ -20,6 +20,7 @@ PROVIDERS: tuple[str, ...] = (
     "local-engine",
     "command",
     "agy",
+    "codex",
 )
 _PROBABILITY_KEYS = ("noul", "probability", "yes_probability", "score", "confidence", "value")
 
@@ -245,6 +246,10 @@ def build_decision_adapter(
         from tempo_data.saci.adapters.agy_review import AgyReviewAdapter
 
         return AgyReviewAdapter(model=model or AgyReviewAdapter.DEFAULT_MODEL)
+    if name == "codex":
+        from tempo_data.saci.adapters.codex_review import CodexReviewAdapter
+
+        return CodexReviewAdapter(model=model or CodexReviewAdapter.DEFAULT_MODEL)
     if name == "jev":
         from tempo_data.saci.adapters.jev_http import JevHttpAdapter
 
