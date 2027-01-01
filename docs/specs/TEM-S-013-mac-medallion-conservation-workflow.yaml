@@ -3,24 +3,28 @@ id: TEM-S-013
 repo: tempo
 app: mefisto
 milestone: TEM-M-V0.4
-title: Run Gold Conservation from CI on the Mac Runner
-why: The owner runs tempo-medallion by hand because the run records live on the Mac, outside git, where hosted runners cannot read them.
-delivery: implemented-unverified
+title: Run Gold Conservation in CI over the run records
+why: The owner ran tempo-medallion by hand because the run records lived on the Mac, outside git. LAG-ADR-011 moved them to an encrypted backup that a hosted job reads, which replaced the Mac job (TEM-S-019).
+delivery: verified
 risk_class: high
 owner_only: false
 depends_on:
   - TEM-S-004
+  - TEM-S-018
 in_scope:
-  - Scheduled and manual workflow on the self-hosted mac-light runner, from main only, off until a repository variable enables it
-  - Run record and output directories read from the runner environment
+  - Scheduled and manual hosted workflow over the backup's run records, from main only, off until a repository variable enables it
   - Publish aggregate conservation counts only
 out_of_scope:
-  - Registering the runner or changing repository settings
+  - Changing repository settings
   - Publishing Bronze, Silver, Gold or logs
 anchors:
-  - path: .github/workflows/mac-medallion.yml
+  - repo: quilombo
+    path: .github/workflows/backup-medallion.yml
     symbol: medallion
-    kind: file_new
+    kind: config_key
+  - path: src/tempo_data/backup/pull.py
+    symbol: pull
+    kind: function
 verify_layers:
   - unit
   - security
@@ -28,16 +32,28 @@ verify_layers:
 acs:
   - id: AC-1
     layer: security
-    statement: The workflow has no pull_request or push trigger, is gated to main and uploads only the aggregate summary
-    oracle: pytest reads the workflow file
-    recipe: uv run pytest -q tests/test_mac_medallion_workflow.py
+    statement: The workflow has no pull_request or push trigger, is gated to main and publishes only aggregate counts
+    oracle: quilombo test asserts the triggers, the main gate, no uploaded file, the exact summary count keys and that the Medallion log is never printed
+    recipe: cd ../quilombo && bun test scripts/backup_medallion_workflow.test.ts
     threshold: "100% pass"
   - id: AC-2
     layer: ci
-    statement: A manual run from main on the Mac runner passes and shows the conservation counts
+    statement: A manual run from main, made after these criteria are accepted, passes and shows the conservation counts
     oracle: workflow run summary
-    recipe: gh workflow run mac-medallion.yml --ref main
+    recipe: gh workflow run backup-medallion.yml --repo Xbuka/quilombo --ref main
     threshold: conservation_ok true and at least one valid run record
+  - id: AC-3
+    layer: unit
+    statement: The pull-records code of this repository, which the hosted job runs at its pinned tempo revision before the Medallion, reports stale, tampered or missing batches
+    oracle: pytest with a fake bucket
+    recipe: "(d=$(mktemp -d) && trap 'git worktree remove --force \"$d\"' EXIT && git worktree add -q --detach \"$d\" f86878f01b882505cfe91bacde654e37978eb9b2 && cd \"$d\" && uv run pytest -q tests/test_backup_pull.py)"
+    threshold: "100% pass"
+  - id: AC-4
+    layer: security
+    statement: At the revision the hosted job pins, a signature is verified before decryption, quarantined objects are not downloaded and a flood stops before any download
+    oracle: pytest records the downloads
+    recipe: "(d=$(mktemp -d) && trap 'git worktree remove --force \"$d\"' EXIT && git worktree add -q --detach \"$d\" f86878f01b882505cfe91bacde654e37978eb9b2 && cd \"$d\" && uv run pytest -q tests/test_backup_pull.py)"
+    threshold: "100% pass"
 tasks:
   - TEM-T-013-01
-updated: "2026-12-29"
+updated: "2027-01-01"
