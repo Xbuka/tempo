@@ -174,3 +174,22 @@ def test_graph_json_is_left_unread_only_in_the_graph_pull_request() -> None:
         assert review.collect(files, opened).unseen == ["docs/graph/generated/platform.json"]
     mixed = review.collect([*files, _file("REVIEW.md")], review.GRAPH_PR)
     assert mixed.unseen == ["docs/graph/generated/platform.json"]
+
+
+def test_only_the_clean_graph_pull_request_drops_the_model_request_for_the_owner() -> None:
+    files = [
+        _file("docs/graph/generated/platform.json", None, additions=9000),
+        _file("docs/graph/generated/platform.md"),
+    ]
+
+    def asks(entries: list[dict[str, Any]], opened: Any = review.GRAPH_PR, **answer: Any) -> bool:
+        raw = {**_answer(**answer), "needs_owner": True}
+        return review.decide(review.parse(raw), review.collect(entries, opened)).needs_owner
+
+    assert not asks(files)
+    assert asks(files, severity="nit")
+    assert asks(files, verdict="changes_requested")
+    assert asks(files, ("boiuna-author[bot]", "claude/x"))
+    assert asks([*files, _file("src/a.py")])
+    assert asks([*files, _file("docs/graph/generated/other.md")])
+    assert asks([files[0], _file("docs/graph/generated/platform.md", None, additions=9)])

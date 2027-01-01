@@ -119,6 +119,7 @@ class Changes:
     unseen: list[str]
     owner: list[str]
     hidden: int
+    graph: bool = False  # the graph workflow's own pull request, changing only its two files
 
 
 def _foreign_sources(patch: str) -> bool:
@@ -181,7 +182,8 @@ def collect(files: list[dict[str, Any]], opened: tuple[Any, Any] | None = None) 
             shown.append(f"File {path} ({status}{origin}):\n{patch}\n")
     if shown and omitted:
         shown.append(f"Generated files also changed, not shown: {', '.join(omitted)}\n")
-    return Changes("".join(shown), omitted, unseen, owner, hidden)
+    graph = graph_only and {*paths} <= {GRAPH_JSON, GRAPH_DIR + "platform.md"}
+    return Changes("".join(shown), omitted, unseen, owner, hidden, graph)
 
 
 def build_prompt(policy: str, title: str, body: str, diff: str) -> str:
@@ -198,11 +200,17 @@ def build_prompt(policy: str, title: str, body: str, diff: str) -> str:
 
 
 def decide(review: PullReview, changes: Changes) -> PullReview:
-    """The code's word over the model's: what was not seen is not approved."""
+    """The code's word over the model's: what was not seen is not approved.
+
+    In the graph pull request an approval with no finding needs no owner, even if the model asks:
+    the files are generated. Anything the code itself flags still does.
+    """
+    flagged = bool(changes.unseen or changes.hidden or changes.owner)
+    doubt = review.needs_owner and not (changes.graph and review.approved and not review.findings)
     return replace(
         review,
         approved=review.approved and not changes.unseen and not changes.hidden,
-        needs_owner=review.needs_owner or bool(changes.unseen or changes.hidden or changes.owner),
+        needs_owner=doubt or flagged,
     )
 
 
