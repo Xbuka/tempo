@@ -5,7 +5,7 @@ app: saci
 milestone: TEM-M-V0.4
 title: Choose models in tempo and run probe commands directly
 why: ADR-015 moves model choice to tempo and removes hkit route and run wrap.
-delivery: implemented-unverified
+delivery: verified
 risk_class: medium
 owner_only: false
 depends_on:
@@ -38,4 +38,4 @@ acs:
     threshold: "0 failures"
 tasks:
   - TEM-T-015-01
-updated: "2026-12-30"
+updated: "2027-01-01"
