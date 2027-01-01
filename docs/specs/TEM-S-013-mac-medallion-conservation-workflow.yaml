@@ -46,8 +46,14 @@ acs:
     layer: unit
     statement: The pull-records code of this repository, which the hosted job runs at its pinned tempo revision before the Medallion, reports stale, tampered or missing batches
     oracle: pytest with a fake bucket
-    recipe: git checkout f86878f01b882505cfe91bacde654e37978eb9b2 && uv run pytest -q tests/test_backup_pull.py
+    recipe: "(d=$(mktemp -d) && trap 'git worktree remove --force \"$d\"' EXIT && git worktree add -q --detach \"$d\" f86878f01b882505cfe91bacde654e37978eb9b2 && cd \"$d\" && uv run pytest -q tests/test_backup_pull.py)"
+    threshold: "100% pass"
+  - id: AC-4
+    layer: security
+    statement: At the revision the hosted job pins, a signature is verified before decryption, quarantined objects are not downloaded and a flood stops before any download
+    oracle: pytest records the downloads
+    recipe: "(d=$(mktemp -d) && trap 'git worktree remove --force \"$d\"' EXIT && git worktree add -q --detach \"$d\" f86878f01b882505cfe91bacde654e37978eb9b2 && cd \"$d\" && uv run pytest -q tests/test_backup_pull.py)"
     threshold: "100% pass"
 tasks:
   - TEM-T-013-01
-updated: "2026-12-31"
+updated: "2027-01-01"

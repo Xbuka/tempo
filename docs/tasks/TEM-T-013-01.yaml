@@ -10,6 +10,7 @@ acs:
   - AC-1
   - AC-2
   - AC-3
+  - AC-4
 anchors:
   - repo: quilombo
     path: .github/workflows/backup-medallion.yml
@@ -20,7 +21,7 @@ touch:
 tests_frozen: []
 verify_commands:
   - cd ../quilombo && bun test scripts/backup_medallion_workflow.test.ts
-  - git checkout f86878f01b882505cfe91bacde654e37978eb9b2 && uv run pytest -q tests/test_backup_pull.py
+  - "(d=$(mktemp -d) && trap 'git worktree remove --force \"$d\"' EXIT && git worktree add -q --detach \"$d\" f86878f01b882505cfe91bacde654e37978eb9b2 && cd \"$d\" && uv run pytest -q tests/test_backup_pull.py)"
 done_when: Both tests pass and a manual run of backup-medallion.yml from main shows the conservation counts.
 max_diff_lines: 260
-updated: "2026-12-31"
+updated: "2027-01-01"
